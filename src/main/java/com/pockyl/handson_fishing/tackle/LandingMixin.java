@@ -6,6 +6,7 @@ import java.util.List;
 import com.pockyl.handson_fishing.rod.RodItem;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.FishingHook;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.util.RandomSource;
 import net.minecraftforge.common.MinecraftForge;
@@ -17,9 +18,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Hands-On Fishing resolves catches in Landing.give rather than posting the
- * vanilla ItemFishedEvent. Re-posting that Forge event lets Mine and Slash's
- * existing Fishing profession handler award profession XP, bonus loot and
- * native fishing-tool XP/affixes.
+ * vanilla ItemFishedEvent. Forwarding the catch lets Mine and Slash run its
+ * normal Fishing profession progression, including profession-tool XP.
  */
 @Mixin(targets = "com.pockyl.handson_fishing.tackle.Landing", remap = false)
 public abstract class LandingMixin {
@@ -45,17 +45,20 @@ public abstract class LandingMixin {
             return;
         }
 
-        // Forge 1.20.1 expects (drops, rodDamage, fishingHook), not (player, drops, rodDamage).
-        // The vanilla hook may be absent when the custom fishing flow resolves a catch.
-        if (player.fishing == null) {
-            return;
+        // Hands-On Fishing uses its own tackle entity and does not always
+        // create the vanilla player's FishingHook. Mine and Slash only needs
+        // ItemFishedEvent#getEntity() to resolve the player, so use an
+        // unspawned hook owned by this player when no vanilla hook exists.
+        FishingHook hook = player.fishing;
+        if (hook == null) {
+            hook = new FishingHook(player, player.level(), 0, 0);
         }
 
         // A fresh list prevents listeners from mutating Hands-On Fishing's list.
         ItemFishedEvent event = new ItemFishedEvent(
                 new ArrayList<>(catches),
                 0,
-                player.fishing
+                hook
         );
         MinecraftForge.EVENT_BUS.post(event);
     }
