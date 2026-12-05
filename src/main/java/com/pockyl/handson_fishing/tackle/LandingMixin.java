@@ -42,8 +42,18 @@ public abstract class LandingMixin {
             return;
         }
 
+        // Forge 1.20.1 expects (drops, rodDamage, fishingHook), not (player, drops, rodDamage).
+        // The vanilla hook may be absent when the custom fishing flow resolves a catch.
+        if (player.fishing == null) {
+            return;
+        }
+
         // A fresh list prevents listeners from mutating Hands-On Fishing's list.
-        ItemFishedEvent event = new ItemFishedEvent(player, new ArrayList<>(catches), 0);
+        ItemFishedEvent event = new ItemFishedEvent(
+                new ArrayList<>(catches),
+                0,
+                player.fishing
+        );
         MinecraftForge.EVENT_BUS.post(event);
     }
 }
