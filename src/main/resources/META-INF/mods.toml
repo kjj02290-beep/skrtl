@@ -1,0 +1,26 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+[[mods]]
+modId="handsonmns"
+version="1.0.0"
+displayName="Hands-On Fishing x Mine and Slash Compatibility"
+description='''Connects Hands-On Fishing catches to Mine and Slash Fishing profession progression.'''
+[[dependencies.handsonmns]]
+modId="forge"
+mandatory=true
+versionRange="[47.3.5,)"
+ordering="NONE"
+side="BOTH"
+[[dependencies.handsonmns]]
+modId="handson_fishing"
+mandatory=true
+versionRange="[1.1.0,)"
+ordering="AFTER"
+side="BOTH"
+[[dependencies.handsonmns]]
+modId="mmorpg"
+mandatory=true
+versionRange="[6.4.13,)"
+ordering="AFTER"
+side="BOTH"

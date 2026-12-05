@@ -1,0 +1,13 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.pockyl.handson_fishing.tackle",
+  "compatibilityLevel": "JAVA_17",
+  "mixins": [
+    "LandingMixin"
+  ],
+  "client": [],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

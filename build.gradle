@@ -1,0 +1,55 @@
+plugins {
+    id 'net.minecraftforge.gradle' version '[6.0,6.2)'
+}
+
+group = 'com.example.handsonmns'
+version = '1.0.0'
+archivesBaseName = 'handson-mns-compat'
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+minecraft {
+    mappings channel: 'official', version: '1.20.1'
+    copyIdeResources = true
+
+    runs {
+        client {
+            workingDirectory project.file('run')
+            property 'forge.logging.console.level', 'debug'
+            mods { handsonmns { source sourceSets.main } }
+        }
+        server {
+            workingDirectory project.file('run')
+            property 'forge.logging.console.level', 'debug'
+            mods { handsonmns { source sourceSets.main } }
+        }
+    }
+}
+
+repositories {
+    maven { url = 'https://maven.minecraftforge.net/' }
+    mavenCentral()
+}
+
+dependencies {
+    minecraft 'net.minecraftforge:forge:1.20.1-47.4.29'
+    compileOnly files('libs/handson_fishing-forge-1.20.1-1.1.0.jar')
+    compileOnly files('libs/Mine_and_Slash-1.20.1-6.4.13.jar')
+    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+}
+
+jar {
+    manifest {
+        attributes([
+            'Specification-Title': 'handsonmns',
+            'Specification-Vendor': 'example',
+            'Specification-Version': '1',
+            'Implementation-Title': project.name,
+            'Implementation-Version': project.version,
+            'Implementation-Vendor': 'example',
+            'MixinConfigs': 'handsonmns.mixins.json'
+        ])
+    }
+}
+
+jar.finalizedBy('reobfJar')

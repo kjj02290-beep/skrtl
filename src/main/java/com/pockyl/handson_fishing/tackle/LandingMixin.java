@@ -1,0 +1,49 @@
+package com.pockyl.handson_fishing.tackle;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import com.pockyl.handson_fishing.rod.RodItem;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.util.RandomSource;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.entity.player.ItemFishedEvent;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+/**
+ * Hands-On Fishing resolves catches in Landing.give rather than posting the
+ * vanilla ItemFishedEvent. Re-posting that Forge event lets Mine and Slash's
+ * existing Fishing profession handler award profession XP, bonus loot and
+ * native fishing-tool XP/affixes.
+ */
+@Mixin(value = Landing.class, remap = false)
+public abstract class LandingMixin {
+    @Inject(method = "give", at = @At("RETURN"), remap = false)
+    private static void handsonmns$forwardCatch(
+            Player player,
+            List<ItemStack> catches,
+            List<ItemStack> bonusDrops,
+            RandomSource random,
+            CallbackInfo ci) {
+        if (!(player instanceof ServerPlayer) || player.level().isClientSide) {
+            return;
+        }
+        if (catches == null || catches.isEmpty()) {
+            return;
+        }
+
+        ItemStack rod = AnglerLink.rodInHand(player);
+        if (rod.isEmpty() || !(rod.getItem() instanceof RodItem)) {
+            return;
+        }
+
+        // A fresh list prevents listeners from mutating Hands-On Fishing's list.
+        ItemFishedEvent event = new ItemFishedEvent(player, new ArrayList<>(catches), 0);
+        MinecraftForge.EVENT_BUS.post(event);
+    }
+}
