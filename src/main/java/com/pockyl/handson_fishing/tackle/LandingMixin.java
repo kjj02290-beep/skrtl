@@ -1,9 +1,11 @@
-package com.pockyl.handson_fishing.tackle;
+package com.example.handsonmns.mixin;
 
 import java.util.ArrayList;
 import java.util.List;
 
 import com.pockyl.handson_fishing.rod.RodItem;
+import com.pockyl.handson_fishing.tackle.Landing;
+import com.pockyl.handson_fishing.tackle.AnglerLink;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
