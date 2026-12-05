@@ -4,8 +4,6 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.pockyl.handson_fishing.rod.RodItem;
-import com.pockyl.handson_fishing.tackle.Landing;
-import com.pockyl.handson_fishing.tackle.AnglerLink;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -23,7 +21,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * existing Fishing profession handler award profession XP, bonus loot and
  * native fishing-tool XP/affixes.
  */
-@Mixin(value = Landing.class, remap = false)
+@Mixin(targets = "com.pockyl.handson_fishing.tackle.Landing", remap = false)
 public abstract class LandingMixin {
     @Inject(method = "give", at = @At("RETURN"), remap = false)
     private static void handsonmns$forwardCatch(
@@ -39,7 +37,10 @@ public abstract class LandingMixin {
             return;
         }
 
-        ItemStack rod = AnglerLink.rodInHand(player);
+        ItemStack rod = player.getMainHandItem();
+        if (!(rod.getItem() instanceof RodItem)) {
+            rod = player.getOffhandItem();
+        }
         if (rod.isEmpty() || !(rod.getItem() instanceof RodItem)) {
             return;
         }
