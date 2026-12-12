@@ -113,7 +113,7 @@ public final class MineralCaveEvents {
         boolean alreadyForced = forced.contains(chunkKey);
         level.setChunkForced(pos.getX() >> 4, pos.getZ() >> 4, true);
         portal = new PortalState(level, pos.immutable(), level.getGameTime() + PORTAL_WAIT_TICKS, alreadyForced);
-        announce(level, pos, "희귀한 광물 포탈이 생성되었습니다!");
+        announce(level, pos, "희귀한 광물 포탈이 생성되었습니다! 밝게 빛나는 보라색 입구를 찾으세요.");
     }
 
     @SubscribeEvent
@@ -151,7 +151,11 @@ public final class MineralCaveEvents {
             }
             ServerLevel cave = server.getLevel(CAVE_DIMENSION);
             if (cave == null) {
-                player.displayClientMessage(Component.literal("광물 동굴 차원을 불러오지 못했습니다. 서버 관리자에게 문의하세요."), false);
+                player.displayClientMessage(Component.literal(
+                        "광물 동굴 차원이 등록되지 않았습니다. 서버를 완전히 재시작하고 모드 설치 및 서버 로그를 확인하세요."
+                ), false);
+                // 차원이 없는 상태에서 매 틱마다 오류 메시지가 반복되지 않도록 입구를 닫습니다.
+                removePortal();
                 return;
             }
 
@@ -282,7 +286,7 @@ public final class MineralCaveEvents {
             } else if (reward == Items.DIAMOND) {
                 min = 4; max = 8;
             } else if (reward == Items.EMERALD) {
-                min = 8; max = 20;
+                min = 8; max = 16;
             }
         }
         int count = min + RANDOM.nextInt(max - min + 1);
@@ -337,14 +341,33 @@ public final class MineralCaveEvents {
         if (portal == null) return;
         ServerLevel level = portal.level;
         BlockPos pos = portal.pos;
-        if (level.getGameTime() % 5 != 0) return;
-        for (int i = 0; i < 12; i++) {
-            double angle = (Math.PI * 2.0 * i) / 12.0;
-            level.sendParticles(ParticleTypes.PORTAL,
-                    pos.getX() + 0.5 + Math.cos(angle) * 0.8,
-                    pos.getY() + 1.0 + RANDOM.nextDouble() * 1.5,
-                    pos.getZ() + 0.5 + Math.sin(angle) * 0.8,
-                    2, 0.05, 0.15, 0.05, 0.02);
+        // 기존의 흐릿한 수평 입자 기둥 대신, 멀리서도 형태가 보이는 커다란 수직 타원형 입구를 표시합니다.
+        if (level.getGameTime() % 2 != 0) return;
+
+        double centerX = pos.getX() + 0.5;
+        double centerY = pos.getY() + 1.4;
+        double centerZ = pos.getZ() + 0.5;
+
+        // 밝은 엔드 막대 입자와 보라색 포탈 입자로 타원 테두리를 만듭니다.
+        for (int i = 0; i < 40; i++) {
+            double angle = (Math.PI * 2.0 * i) / 40.0;
+            double x = centerX + Math.cos(angle) * 1.55;
+            double y = centerY + Math.sin(angle) * 2.15;
+            level.sendParticles(ParticleTypes.END_ROD, x, y, centerZ,
+                    1, 0.025, 0.025, 0.025, 0.005);
+            level.sendParticles(ParticleTypes.PORTAL, x, y, centerZ,
+                    3, 0.07, 0.08, 0.07, 0.035);
+        }
+
+        // 입구 안쪽에도 소용돌이 입자를 추가합니다.
+        long tick = level.getGameTime();
+        for (int i = 0; i < 10; i++) {
+            double phase = tick * 0.11 + i * (Math.PI * 2.0 / 10.0);
+            double x = centerX + Math.sin(phase) * 1.05;
+            double y = centerY + Math.cos(phase * 0.72) * 1.55;
+            double z = centerZ + Math.sin(phase * 0.5) * 0.18;
+            level.sendParticles(ParticleTypes.PORTAL, x, y, z,
+                    4, 0.08, 0.10, 0.08, 0.06);
         }
     }
 
