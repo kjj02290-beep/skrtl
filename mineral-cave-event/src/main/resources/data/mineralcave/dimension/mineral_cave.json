@@ -1,0 +1,17 @@
+{
+  "type": "mineralcave:mineral_cave_type",
+  "generator": {
+    "type": "minecraft:flat",
+    "settings": {
+      "biome": "minecraft:dripstone_caves",
+      "features": false,
+      "lakes": false,
+      "layers": [
+        { "block": "minecraft:bedrock", "height": 1 },
+        { "block": "minecraft:deepslate", "height": 8 },
+        { "block": "minecraft:stone", "height": 55 }
+      ],
+      "structure_overrides": []
+    }
+  }
+}
