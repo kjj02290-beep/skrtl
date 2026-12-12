@@ -42,7 +42,7 @@ The output JAR is written to `mineral-cave-event/build/libs/mineral-cave-event-1
 | Coal | 16–32 | 64–128 |
 | Iron ingot | 8–16 | 32–64 |
 | Gold ingot | 4–8 | 16–32 |
-| Diamond | 1–3 | 4–12 |
+| Diamond | 1–3 | 4–8 |
 | Emerald | 2–5 | 8–20 |
 | Redstone | 16–32 | 64–128 |
 | Lapis lazuli | 16–32 | 64–128 |
