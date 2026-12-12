@@ -2,6 +2,7 @@ package com.kaiian.mineralcave;
 
 import it.unimi.dsi.fastutil.longs.LongSet;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
@@ -247,6 +248,7 @@ public final class MineralCaveEvents {
             }
             mob.getPersistentData().putBoolean("MineralCaveEventMob", true);
             mob.getPersistentData().putBoolean("MineralCaveRareMob", rare);
+            if (!rare) mob.getPersistentData().putBoolean("MineralCaveSmallMob", true);
             mob.setPersistenceRequired();
             if (rare) {
                 mob.setCustomName(Component.literal("희귀 자수정 게"));
@@ -314,26 +316,93 @@ public final class MineralCaveEvents {
     }
 
     private static void prepareCave(ServerLevel cave) {
+        // 이전 이벤트의 몬스터와 바닥 아이템을 먼저 정리합니다.
+        clearCaveMobsAndDrops(cave);
+
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
-        for (int x = -16; x <= 16; x++) {
-            for (int z = -16; z <= 16; z++) {
+        for (int x = -24; x <= 24; x++) {
+            for (int z = -24; z <= 24; z++) {
+                boolean boundary = Math.abs(x) == 24 || Math.abs(z) == 24;
                 cursor.set(x, 80, z);
-                cave.setBlockAndUpdate(cursor, Blocks.DEEPSLATE_TILES.defaultBlockState());
+                if (boundary) {
+                    cave.setBlockAndUpdate(cursor, Blocks.DEEPSLATE_TILES.defaultBlockState());
+                } else {
+                    int floorVariant = RANDOM.nextInt(100);
+                    var floor = floorVariant < 62 ? Blocks.MOSS_BLOCK
+                            : floorVariant < 82 ? Blocks.ROOTED_DIRT
+                            : floorVariant < 93 ? Blocks.CLAY : Blocks.STONE;
+                    cave.setBlockAndUpdate(cursor, floor.defaultBlockState());
+                }
+
                 for (int y = 81; y <= 94; y++) {
                     cursor.set(x, y, z);
-                    boolean wall = Math.abs(x) == 16 || Math.abs(z) == 16;
+                    boolean wall = boundary && y < 94;
                     boolean roof = y == 94;
-                    cave.setBlockAndUpdate(cursor, wall || roof
-                            ? Blocks.DEEPSLATE_BRICKS.defaultBlockState()
-                            : Blocks.AIR.defaultBlockState());
+                    if (wall || roof) {
+                        var wallBlock = (RANDOM.nextInt(100) < 18 && wall)
+                                ? Blocks.MOSS_BLOCK : Blocks.DEEPSLATE_BRICKS;
+                        cave.setBlockAndUpdate(cursor, wall || roof
+                                ? (roof ? Blocks.DEEPSLATE_BRICKS.defaultBlockState() : wallBlock.defaultBlockState())
+                                : Blocks.AIR.defaultBlockState());
+                    } else {
+                        cave.setBlockAndUpdate(cursor, Blocks.AIR.defaultBlockState());
+                    }
                 }
             }
         }
-        for (int x = -12; x <= 12; x += 8) {
-            for (int z = -12; z <= 12; z += 8) {
-                cursor.set(x, 92, z);
-                cave.setBlockAndUpdate(cursor, Blocks.SOUL_LANTERN.defaultBlockState());
+
+        // 무성한 동굴 느낌의 이끼 바닥, 작은 아자alea 군락, 천장의 포자 꽃을 배치합니다.
+        // 물/물에 잠기는 블록은 배치하지 않습니다.
+        for (int x = -21; x <= 21; x += 3) {
+            for (int z = -21; z <= 21; z += 3) {
+                if (RANDOM.nextInt(100) < 72) {
+                    cursor.set(x, 81, z);
+                    cave.setBlockAndUpdate(cursor, Blocks.MOSS_CARPET.defaultBlockState());
+                }
+                if (RANDOM.nextInt(100) < 13) {
+                    cursor.set(x, 81, z);
+                    cave.setBlockAndUpdate(cursor, (RANDOM.nextBoolean()
+                            ? Blocks.AZALEA : Blocks.FLOWERING_AZALEA).defaultBlockState());
+                }
+                if (RANDOM.nextInt(100) < 10) {
+                    cursor.set(x, 93, z);
+                    cave.setBlockAndUpdate(cursor, Blocks.SPORE_BLOSSOM.defaultBlockState());
+                }
+                if (RANDOM.nextInt(100) < 14) {
+                    cursor.set(x, 92, z);
+                    cave.setBlockAndUpdate(cursor, Blocks.HANGING_ROOTS.defaultBlockState());
+                }
             }
+        }
+
+        // 가장자리에 이끼와 뿌리를 더해 인공적인 네모 상자 느낌을 줄입니다.
+        for (int i = -20; i <= 20; i += 4) {
+            cursor.set(-23, 82, i);
+            cave.setBlockAndUpdate(cursor, Blocks.MOSS_BLOCK.defaultBlockState());
+            cursor.set(23, 82, i);
+            cave.setBlockAndUpdate(cursor, Blocks.MOSS_BLOCK.defaultBlockState());
+            cursor.set(i, 82, -23);
+            cave.setBlockAndUpdate(cursor, Blocks.MOSS_BLOCK.defaultBlockState());
+            cursor.set(i, 82, 23);
+            cave.setBlockAndUpdate(cursor, Blocks.MOSS_BLOCK.defaultBlockState());
+        }
+
+        // 은은한 조명은 기존처럼 천장 가까이에 유지합니다.
+        for (int x = -20; x <= 20; x += 10) {
+            for (int z = -20; z <= 20; z += 10) {
+                cursor.set(x, 92, z);
+                cave.setBlockAndUpdate(cursor, Blocks.SHROOMLIGHT.defaultBlockState());
+            }
+        }
+    }
+
+    private static void clearCaveMobsAndDrops(ServerLevel cave) {
+        AABB dungeonBounds = new AABB(-32.0, -64.0, -32.0, 32.0, 320.0, 32.0);
+        for (Mob mob : cave.getEntitiesOfClass(Mob.class, dungeonBounds)) {
+            mob.discard();
+        }
+        for (ItemEntity item : cave.getEntitiesOfClass(ItemEntity.class, dungeonBounds)) {
+            item.discard();
         }
     }
 
@@ -377,12 +446,7 @@ public final class MineralCaveEvents {
         if (portal != null) removePortal();
         if (activeEvent != null) {
             ServerLevel cave = server.getLevel(CAVE_DIMENSION);
-            if (cave != null) {
-                for (UUID id : activeEvent.mobIds) {
-                    Entity entity = cave.getEntity(id);
-                    if (entity != null) entity.discard();
-                }
-            }
+            if (cave != null) clearCaveMobsAndDrops(cave);
             for (Map.Entry<UUID, ReturnPoint> entry : activeEvent.portal.participants.entrySet()) {
                 ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
                 if (player != null && player.isAlive()) entry.getValue().teleport(player);
@@ -410,12 +474,7 @@ public final class MineralCaveEvents {
         removePortal();
 
         ServerLevel cave = server.getLevel(CAVE_DIMENSION);
-        if (cave != null) {
-            for (UUID id : state.mobIds) {
-                Entity entity = cave.getEntity(id);
-                if (entity != null) entity.discard();
-            }
-        }
+        if (cave != null) clearCaveMobsAndDrops(cave);
 
         for (Map.Entry<UUID, ReturnPoint> entry : state.portal.participants.entrySet()) {
             ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
