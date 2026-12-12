@@ -29,7 +29,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.chunk.ChunkPos;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingDropsEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
@@ -72,11 +72,11 @@ public final class MineralCaveEvents {
         if (!(event.getLevel() instanceof ServerLevel level)) return;
         if (!event.getState().is(ORES)) return;
         if (portal != null || activeEvent != null) return;
-        if (level.dimension() != Level.OVERWORLD) return;
+        if (!level.dimension().equals(Level.OVERWORLD)) return;
         if (RANDOM.nextInt(PORTAL_CHANCE_DENOMINATOR) != 0) return;
 
         BlockPos pos = event.getPos().above();
-        long chunkKey = ChunkPos.asLong(pos);
+        long chunkKey = ChunkPos.asLong(pos.getX() >> 4, pos.getZ() >> 4);
         LongSet forced = level.getForcedChunks();
         boolean alreadyForced = forced.contains(chunkKey);
         level.setChunkForced(pos.getX() >> 4, pos.getZ() >> 4, true);
@@ -172,7 +172,7 @@ public final class MineralCaveEvents {
             player.displayClientMessage(Component.literal("광물 동굴 종료까지: " + seconds + "초"), true);
             if (seconds == 5 && remaining % 20 == 0) {
                 showTitle(player, "5초 남았습니다!", "곧 원래 위치로 돌아갑니다.");
-                player.playNotifySound(SoundEvents.NOTE_BLOCK_CHIME, SoundSource.MASTER, 1.0F, 1.0F);
+                player.playNotifySound(SoundEvents.NOTE_BLOCK_CHIME.value(), SoundSource.MASTER, 1.0F, 1.0F);
             }
         }
     }
