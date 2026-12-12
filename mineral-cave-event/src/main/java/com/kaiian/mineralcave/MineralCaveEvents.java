@@ -28,18 +28,16 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingDropsEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.event.server.ServerStoppingEvent;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
@@ -237,10 +235,15 @@ public final class MineralCaveEvents {
         }
         int count = min + RANDOM.nextInt(max - min + 1);
         if (rare) count *= 4;
-        ItemEntity drop = new ItemEntity(level, event.getEntity().getX(), event.getEntity().getY(),
-                event.getEntity().getZ(), new ItemStack(reward, count));
-        drop.setDefaultPickUpDelay();
-        level.addFreshEntity(drop);
+        int maxStack = reward.getMaxStackSize();
+        while (count > 0) {
+            int stackSize = Math.min(count, maxStack);
+            ItemEntity drop = new ItemEntity(level, event.getEntity().getX(), event.getEntity().getY(),
+                    event.getEntity().getZ(), new ItemStack(reward, stackSize));
+            drop.setDefaultPickUpDelay();
+            level.addFreshEntity(drop);
+            count -= stackSize;
+        }
     }
 
     @SubscribeEvent
@@ -260,10 +263,20 @@ public final class MineralCaveEvents {
             for (int z = -16; z <= 16; z++) {
                 cursor.set(x, 80, z);
                 cave.setBlockAndUpdate(cursor, Blocks.DEEPSLATE_TILES.defaultBlockState());
-                for (int y = 81; y <= 88; y++) {
+                for (int y = 81; y <= 94; y++) {
                     cursor.set(x, y, z);
-                    cave.setBlockAndUpdate(cursor, Blocks.AIR.defaultBlockState());
+                    boolean wall = Math.abs(x) == 16 || Math.abs(z) == 16;
+                    boolean roof = y == 94;
+                    cave.setBlockAndUpdate(cursor, wall || roof
+                            ? Blocks.DEEPSLATE_BRICKS.defaultBlockState()
+                            : Blocks.AIR.defaultBlockState());
                 }
+            }
+        }
+        for (int x = -12; x <= 12; x += 8) {
+            for (int z = -12; z <= 12; z += 8) {
+                cursor.set(x, 92, z);
+                cave.setBlockAndUpdate(cursor, Blocks.SOUL_LANTERN.defaultBlockState());
             }
         }
     }
@@ -280,6 +293,37 @@ public final class MineralCaveEvents {
                     pos.getY() + 1.0 + RANDOM.nextDouble() * 1.5,
                     pos.getZ() + 0.5 + Math.sin(angle) * 0.8,
                     2, 0.05, 0.15, 0.05, 0.02);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onServerStopping(ServerStoppingEvent event) {
+        MinecraftServer server = event.getServer();
+        if (portal != null) removePortal();
+        if (activeEvent != null) {
+            ServerLevel cave = server.getLevel(CAVE_DIMENSION);
+            if (cave != null) {
+                for (UUID id : activeEvent.mobIds) {
+                    Entity entity = cave.getEntity(id);
+                    if (entity != null) entity.discard();
+                }
+            }
+            for (Map.Entry<UUID, ReturnPoint> entry : activeEvent.portal.participants.entrySet()) {
+                ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
+                if (player != null && player.isAlive()) entry.getValue().teleport(player);
+                else PENDING_RETURNS.put(entry.getKey(), entry.getValue());
+            }
+            activeEvent = null;
+        }
+    }
+
+    @SubscribeEvent
+    public static void onPlayerLogin(PlayerEvent.PlayerLoggedInEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        ReturnPoint point = PENDING_RETURNS.remove(player.getUUID());
+        if (point != null) {
+            MinecraftServer server = player.getServer();
+            if (server != null) server.execute(() -> point.teleport(player));
         }
     }
 
