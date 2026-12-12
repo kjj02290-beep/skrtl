@@ -27,6 +27,7 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -120,6 +121,20 @@ public final class MineralCaveEvents {
     }
 
     @SubscribeEvent
+    public static void onCaveBlockBreak(BlockEvent.BreakEvent event) {
+        if (event.getLevel() instanceof ServerLevel level && level.dimension().equals(CAVE_DIMENSION)) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onCaveBlockPlace(BlockEvent.EntityPlaceEvent event) {
+        if (event.getLevel() instanceof ServerLevel level && level.dimension().equals(CAVE_DIMENSION)) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
     public static void onServerTick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
         MinecraftServer server = event.getServer();
@@ -167,8 +182,10 @@ public final class MineralCaveEvents {
                 portal.started = true;
                 portal.joinUntil = now + JOIN_WINDOW_TICKS;
                 portal.countdownEndsAt = now + COUNTDOWN_TICKS;
-                activeEvent = new EventState(portal, portal.countdownEndsAt + EVENT_DURATION_TICKS);
-                prepareCave(cave);
+                CaveVariant variant = CaveVariant.random(RANDOM);
+                activeEvent = new EventState(portal, portal.countdownEndsAt + EVENT_DURATION_TICKS, variant);
+                prepareCave(cave, variant);
+                broadcast(portal, "이번 동굴: " + variant.displayName + " / 난이도: " + variant.difficultyName);
                 broadcast(portal, "광물 동굴 이벤트가 시작됩니다!");
             } else {
                 broadcast(portal, player.getName().getString() + "님이 광물 동굴에 합류했습니다!");
@@ -318,35 +335,29 @@ public final class MineralCaveEvents {
         if (server != null) server.execute(() -> destination.teleport(player));
     }
 
-    private static void prepareCave(ServerLevel cave) {
-        // 이전 이벤트의 몬스터와 바닥 아이템을 먼저 정리합니다.
+    private static void prepareCave(ServerLevel cave, CaveVariant variant) {
         clearCaveMobsAndDrops(cave);
-
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
-        for (int x = -24; x <= 24; x++) {
-            for (int z = -24; z <= 24; z++) {
-                boolean boundary = Math.abs(x) == 24 || Math.abs(z) == 24;
+
+        // 내부 바닥과 천장은 유지하되, 외곽 1겹 전체를 베드락으로 봉쇄합니다.
+        for (int x = -25; x <= 25; x++) {
+            for (int z = -25; z <= 25; z++) {
+                for (int y = 79; y <= 95; y++) {
+                    boolean shell = Math.abs(x) == 25 || Math.abs(z) == 25 || y == 79 || y == 95;
+                    if (shell) {
+                        cursor.set(x, y, z);
+                        cave.setBlockAndUpdate(cursor, Blocks.BEDROCK.defaultBlockState());
+                    }
+                }
                 cursor.set(x, 80, z);
-                if (boundary) {
-                    cave.setBlockAndUpdate(cursor, Blocks.DEEPSLATE_TILES.defaultBlockState());
-                } else {
-                    int floorVariant = RANDOM.nextInt(100);
-                    var floor = floorVariant < 62 ? Blocks.MOSS_BLOCK
-                            : floorVariant < 82 ? Blocks.ROOTED_DIRT
-                            : floorVariant < 93 ? Blocks.CLAY : Blocks.STONE;
+                if (Math.abs(x) < 24 && Math.abs(z) < 24) {
+                    var floor = RANDOM.nextInt(100) < 75 ? variant.floor : variant.accent;
                     cave.setBlockAndUpdate(cursor, floor.defaultBlockState());
                 }
-
                 for (int y = 81; y <= 94; y++) {
                     cursor.set(x, y, z);
-                    boolean wall = boundary && y < 94;
-                    boolean roof = y == 94;
-                    if (wall || roof) {
-                        var wallBlock = (RANDOM.nextInt(100) < 18 && wall)
-                                ? Blocks.MOSS_BLOCK : Blocks.DEEPSLATE_BRICKS;
-                        cave.setBlockAndUpdate(cursor, wall || roof
-                                ? (roof ? Blocks.DEEPSLATE_BRICKS.defaultBlockState() : wallBlock.defaultBlockState())
-                                : Blocks.AIR.defaultBlockState());
+                    if (Math.abs(x) == 24 || Math.abs(z) == 24) {
+                        cave.setBlockAndUpdate(cursor, variant.wall.defaultBlockState());
                     } else {
                         cave.setBlockAndUpdate(cursor, Blocks.AIR.defaultBlockState());
                     }
@@ -354,47 +365,57 @@ public final class MineralCaveEvents {
             }
         }
 
-        // 무성한 동굴 느낌의 이끼 바닥, 작은 아자alea 군락, 천장의 포자 꽃을 배치합니다.
-        // 물/물에 잠기는 블록은 배치하지 않습니다.
+        // 각 동굴의 분위기를 구분하는 장식과 조명
         for (int x = -21; x <= 21; x += 3) {
             for (int z = -21; z <= 21; z += 3) {
-                if (RANDOM.nextInt(100) < 72) {
+                if (RANDOM.nextInt(100) < 34) {
                     cursor.set(x, 81, z);
-                    cave.setBlockAndUpdate(cursor, Blocks.MOSS_CARPET.defaultBlockState());
+                    cave.setBlockAndUpdate(cursor, variant.accent.defaultBlockState());
                 }
-                if (RANDOM.nextInt(100) < 13) {
-                    cursor.set(x, 81, z);
-                    cave.setBlockAndUpdate(cursor, (RANDOM.nextBoolean()
-                            ? Blocks.AZALEA : Blocks.FLOWERING_AZALEA).defaultBlockState());
-                }
-                if (RANDOM.nextInt(100) < 10) {
-                    cursor.set(x, 93, z);
-                    cave.setBlockAndUpdate(cursor, Blocks.SPORE_BLOSSOM.defaultBlockState());
-                }
-                if (RANDOM.nextInt(100) < 14) {
+                if (RANDOM.nextInt(100) < 18) {
                     cursor.set(x, 92, z);
-                    cave.setBlockAndUpdate(cursor, Blocks.HANGING_ROOTS.defaultBlockState());
+                    cave.setBlockAndUpdate(cursor, variant.light.defaultBlockState());
                 }
             }
         }
 
-        // 가장자리에 이끼와 뿌리를 더해 인공적인 네모 상자 느낌을 줄입니다.
-        for (int i = -20; i <= 20; i += 4) {
-            cursor.set(-23, 82, i);
-            cave.setBlockAndUpdate(cursor, Blocks.MOSS_BLOCK.defaultBlockState());
-            cursor.set(23, 82, i);
-            cave.setBlockAndUpdate(cursor, Blocks.MOSS_BLOCK.defaultBlockState());
-            cursor.set(i, 82, -23);
-            cave.setBlockAndUpdate(cursor, Blocks.MOSS_BLOCK.defaultBlockState());
-            cursor.set(i, 82, 23);
-            cave.setBlockAndUpdate(cursor, Blocks.MOSS_BLOCK.defaultBlockState());
+        // 희귀 광맥은 동굴마다 4~8개 군집으로 생성합니다.
+        int veinCount = 4 + RANDOM.nextInt(5);
+        for (int i = 0; i < veinCount; i++) {
+            int cx = -17 + RANDOM.nextInt(35);
+            int cz = -17 + RANDOM.nextInt(35);
+            var ore = switch (RANDOM.nextInt(5)) {
+                case 0 -> Blocks.DIAMOND_ORE;
+                case 1 -> Blocks.EMERALD_ORE;
+                case 2 -> Blocks.GOLD_ORE;
+                case 3 -> Blocks.AMETHYST_BLOCK;
+                default -> Blocks.LAPIS_ORE;
+            };
+            int pieces = 2 + RANDOM.nextInt(3);
+            for (int j = 0; j < pieces; j++) {
+                cursor.set(cx + RANDOM.nextInt(3) - 1, 80, cz + RANDOM.nextInt(3) - 1);
+                cave.setBlockAndUpdate(cursor, ore.defaultBlockState());
+            }
         }
 
-        // 은은한 조명은 기존처럼 천장 가까이에 유지합니다.
-        for (int x = -20; x <= 20; x += 10) {
-            for (int z = -20; z <= 20; z += 10) {
-                cursor.set(x, 92, z);
-                cave.setBlockAndUpdate(cursor, Blocks.SHROOMLIGHT.defaultBlockState());
+        spawnTreasureChests(cave, variant);
+    }
+
+    private static void spawnTreasureChests(ServerLevel cave, CaveVariant variant) {
+        int chestCount = 2 + variant.difficulty + RANDOM.nextInt(2);
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        for (int i = 0; i < chestCount; i++) {
+            int x = (RANDOM.nextBoolean() ? 1 : -1) * (10 + RANDOM.nextInt(10));
+            int z = -18 + RANDOM.nextInt(37);
+            pos.set(x, 81, z);
+            cave.setBlockAndUpdate(pos, Blocks.CHEST.defaultBlockState());
+            if (cave.getBlockEntity(pos) instanceof ChestBlockEntity chest) {
+                chest.setItem(0, new ItemStack(Items.DIAMOND, 1 + RANDOM.nextInt(2 + variant.difficulty)));
+                chest.setItem(1, new ItemStack(Items.EMERALD, 2 + RANDOM.nextInt(3 + variant.difficulty * 2)));
+                chest.setItem(2, new ItemStack(Items.GOLD_INGOT, 4 + RANDOM.nextInt(5 + variant.difficulty * 3)));
+                if (variant.difficulty >= 1) chest.setItem(3, new ItemStack(Items.AMETHYST_SHARD, 4 + RANDOM.nextInt(5)));
+                if (variant.difficulty >= 2) chest.setItem(4, new ItemStack(Items.NETHERITE_SCRAP, 1));
+                chest.setChanged();
             }
         }
     }
@@ -487,9 +508,22 @@ public final class MineralCaveEvents {
                 PENDING_RETURNS.put(entry.getKey(), entry.getValue());
             }
         }
+        grantRiskRewards(server, state);
         broadcast(state.portal, "광물 동굴 이벤트가 종료되었습니다.");
         activeEvent = null;
         portal = null;
+    }
+
+    private static void grantRiskRewards(MinecraftServer server, EventState state) {
+        int bonusDiamonds = 1 + state.variant.difficulty * 2;
+        int bonusEmeralds = 2 + state.variant.difficulty * 3;
+        for (UUID id : state.portal.participants.keySet()) {
+            ServerPlayer player = server.getPlayerList().getPlayer(id);
+            if (player == null) continue;
+            player.getInventory().placeItemBackInInventory(new ItemStack(Items.DIAMOND, bonusDiamonds));
+            player.getInventory().placeItemBackInInventory(new ItemStack(Items.EMERALD, bonusEmeralds));
+            player.displayClientMessage(Component.literal("위험도 보상: 다이아몬드 " + bonusDiamonds + "개, 에메랄드 " + bonusEmeralds + "개"), false);
+        }
     }
 
     private static void removePortal() {
@@ -588,15 +622,37 @@ public final class MineralCaveEvents {
         }
     }
 
+    private enum CaveVariant {
+        MOSS("무성한 동굴", "낮음", 0, Blocks.MOSS_BLOCK, Blocks.DEEPSLATE_BRICKS, Blocks.FLOWERING_AZALEA, Blocks.SHROOMLIGHT),
+        AMETHYST("자수정 동굴", "낮음", 0, Blocks.CALCITE, Blocks.AMETHYST_BLOCK, Blocks.BUDDING_AMETHYST, Blocks.AMETHYST_CLUSTER),
+        DRIPSTONE("종유석 동굴", "중간", 1, Blocks.DRIPSTONE_BLOCK, Blocks.STONE_BRICKS, Blocks.POINTED_DRIPSTONE, Blocks.GLOWSTONE),
+        SCULK("심층 동굴", "중간", 1, Blocks.DEEPSLATE, Blocks.POLISHED_DEEPSLATE, Blocks.SCULK, Blocks.SOUL_LANTERN),
+        MAGMA("용암 흔적 동굴", "하드", 2, Blocks.BASALT, Blocks.POLISHED_BLACKSTONE_BRICKS, Blocks.MAGMA_BLOCK, Blocks.SHROOMLIGHT);
+
+        final String displayName;
+        final String difficultyName;
+        final int difficulty;
+        final net.minecraft.world.level.block.Block floor, wall, accent, light;
+        CaveVariant(String displayName, String difficultyName, int difficulty,
+                    net.minecraft.world.level.block.Block floor, net.minecraft.world.level.block.Block wall,
+                    net.minecraft.world.level.block.Block accent, net.minecraft.world.level.block.Block light) {
+            this.displayName = displayName; this.difficultyName = difficultyName; this.difficulty = difficulty;
+            this.floor = floor; this.wall = wall; this.accent = accent; this.light = light;
+        }
+        static CaveVariant random(Random random) { return values()[random.nextInt(values().length)]; }
+    }
+
     private static final class EventState {
         final PortalState portal;
         final long endsAt;
+        final CaveVariant variant;
         final Set<UUID> mobIds = new HashSet<>();
         boolean spawned;
 
-        EventState(PortalState portal, long endsAt) {
+        EventState(PortalState portal, long endsAt, CaveVariant variant) {
             this.portal = portal;
             this.endsAt = endsAt;
+            this.variant = variant;
         }
     }
 }
