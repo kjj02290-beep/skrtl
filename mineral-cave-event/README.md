@@ -21,7 +21,7 @@ The output JAR is written to `mineral-cave-event/build/libs/mineral-cave-event-1
 
 - Install this JAR on the Forge server.
 - Cataclysm for Minecraft 1.20.1 must also be installed and must register `cataclysm:amethyst_crab`.
-- Players need Cataclysm on the client. This event mod must also be installed on clients for the regular-crab half-size visual effect; the server installation alone cannot change the rendered model size.
+- Players need Cataclysm on the client. This event mod should be installed on the server and clients.
 
 ## Current event rules
 
@@ -29,7 +29,7 @@ The output JAR is written to `mineral-cave-event/build/libs/mineral-cave-event-1
 - Portal expires after 60 seconds if nobody enters.
 - The first entrant starts the shared event and a 3-second countdown.
 - The portal remains open for 20 seconds after the first entrant, allowing other players to join the same event.
-- 20 regular Amethyst Crabs (200 HP) and 3 rare Amethyst Crabs (1,000 HP) spawn. Regular crabs are rendered at 50% size on clients with this mod installed; rare crabs retain their normal size. This is a visual model scale, so the entity hitbox is unchanged.
+- 20 regular Amethyst Crabs (50 HP) and 3 rare Amethyst Crabs (200 HP) spawn. Rare crabs have the Glowing effect. Regular and rare crabs retain their original model size.
 - The shared cave timer is 60 seconds after the countdown.
 - At 5 seconds remaining, players receive a title warning and chime.
 - Players are returned to their individual entry locations when the event ends. Return coordinates are also written to player persistent data to support death/relogin recovery. At event end, all mobs and dropped item entities in the cave arena are removed.
