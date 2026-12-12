@@ -122,9 +122,13 @@ public final class MineralCaveEvents {
 
     @SubscribeEvent
     public static void onCaveBlockBreak(BlockEvent.BreakEvent event) {
-        if (event.getLevel() instanceof ServerLevel level && level.dimension().equals(CAVE_DIMENSION)) {
-            event.setCanceled(true);
-        }
+        if (!(event.getLevel() instanceof ServerLevel level) || !level.dimension().equals(CAVE_DIMENSION)) return;
+        // 희귀 광맥만 채굴 가능하게 하고, 벽/바닥/천장 및 장식 블록은 보호합니다.
+        var state = event.getState();
+        boolean rareOre = state.is(Blocks.DIAMOND_ORE) || state.is(Blocks.EMERALD_ORE)
+                || state.is(Blocks.GOLD_ORE) || state.is(Blocks.LAPIS_ORE)
+                || state.is(Blocks.AMETHYST_BLOCK);
+        if (!rareOre) event.setCanceled(true);
     }
 
     @SubscribeEvent
@@ -405,8 +409,18 @@ public final class MineralCaveEvents {
         int chestCount = 2 + variant.difficulty + RANDOM.nextInt(2);
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         for (int i = 0; i < chestCount; i++) {
-            int x = (RANDOM.nextBoolean() ? 1 : -1) * (10 + RANDOM.nextInt(10));
+            int side = RANDOM.nextBoolean() ? 1 : -1;
+            int x = side * (20 + RANDOM.nextInt(3));
             int z = -18 + RANDOM.nextInt(37);
+            pos.set(x, 81, z);
+            // 외곽 벽의 작은 장식 alcove 안쪽에 상자를 두고, 입구 쪽만 열어 둡니다.
+            BlockPos.MutableBlockPos trim = new BlockPos.MutableBlockPos();
+            trim.set(x - side, 81, z - 1);
+            cave.setBlockAndUpdate(trim, variant.accent.defaultBlockState());
+            trim.set(x - side, 81, z + 1);
+            cave.setBlockAndUpdate(trim, variant.accent.defaultBlockState());
+            trim.set(x + side, 81, z);
+            cave.setBlockAndUpdate(trim, variant.wall.defaultBlockState());
             pos.set(x, 81, z);
             cave.setBlockAndUpdate(pos, Blocks.CHEST.defaultBlockState());
             if (cave.getBlockEntity(pos) instanceof ChestBlockEntity chest) {
