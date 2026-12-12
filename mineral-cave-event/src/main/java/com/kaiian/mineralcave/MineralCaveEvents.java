@@ -22,6 +22,8 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -240,7 +242,7 @@ public final class MineralCaveEvents {
             mob.moveTo(x, 81.0, z, (float) (angle * 180.0 / Math.PI), 0.0F);
 
             boolean rare = i >= 20;
-            double health = rare ? 1000.0 : 200.0;
+            double health = rare ? 200.0 : 50.0;
             AttributeInstance maxHealth = mob.getAttribute(Attributes.MAX_HEALTH);
             if (maxHealth != null) {
                 maxHealth.setBaseValue(health);
@@ -248,11 +250,12 @@ public final class MineralCaveEvents {
             }
             mob.getPersistentData().putBoolean("MineralCaveEventMob", true);
             mob.getPersistentData().putBoolean("MineralCaveRareMob", rare);
-            if (!rare) mob.getPersistentData().putBoolean("MineralCaveSmallMob", true);
             mob.setPersistenceRequired();
             if (rare) {
                 mob.setCustomName(Component.literal("희귀 자수정 게"));
                 mob.setCustomNameVisible(true);
+                // 희귀 자수정 게는 던전 안에서 쉽게 찾을 수 있도록 발광 효과를 유지합니다.
+                mob.addEffect(new MobEffectInstance(MobEffects.GLOWING, 20 * 60 * 5, 0, false, true));
             }
             if (cave.addFreshEntity(mob)) state.mobIds.add(mob.getUUID());
         }
