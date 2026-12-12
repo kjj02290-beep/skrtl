@@ -239,8 +239,20 @@ public final class MineralCaveEvents {
             case 5 -> { reward = Items.REDSTONE; min = 16; max = 32; }
             default -> { reward = Items.LAPIS_LAZULI; min = 16; max = 32; }
         }
+        if (rare) {
+            if (reward == Items.COAL || reward == Items.REDSTONE || reward == Items.LAPIS_LAZULI) {
+                min = 64; max = 128;
+            } else if (reward == Items.IRON_INGOT) {
+                min = 32; max = 64;
+            } else if (reward == Items.GOLD_INGOT) {
+                min = 16; max = 32;
+            } else if (reward == Items.DIAMOND) {
+                min = 4; max = 8;
+            } else if (reward == Items.EMERALD) {
+                min = 8; max = 20;
+            }
+        }
         int count = min + RANDOM.nextInt(max - min + 1);
-        if (rare) count *= 4;
         int maxStack = reward.getMaxStackSize();
         while (count > 0) {
             int stackSize = Math.min(count, maxStack);
