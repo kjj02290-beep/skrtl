@@ -34,7 +34,7 @@ The output JAR is written to `mineral-cave-event/build/libs/mineral-cave-event-1
 - On the first entrant, one of five cave variants is selected uniformly at random (20% each) and remains fixed for the whole shared event: Moss (low), Amethyst (low), Dripstone (medium), Deep Dark (medium), or Magma Trace (hard). Later entrants join the same variant.
 - Each generated cave contains 4–8 random rare ore clusters and 2–5 treasure chests depending on difficulty. Chest contents scale with the cave difficulty; hard caves can contain Netherite Scrap.
 - At event completion, each online participant receives a risk bonus: low = 1 diamond + 2 emeralds, medium = 3 diamonds + 5 emeralds, hard = 5 diamonds + 8 emeralds.
-- The arena is enclosed by a bedrock outer shell (walls, floor, and ceiling). Block breaking and block placement are disabled in the cave dimension.
+- The arena is enclosed by a bedrock outer shell (walls, floor, and ceiling). Only the generated rare vein blocks can be mined; all other block breaking and all block placement are disabled in the cave dimension.
 - At 5 seconds remaining, players receive a title warning and chime.
 - Players are returned to their individual entry locations when the event ends. Return coordinates are also written to player persistent data to support death/relogin recovery. At event end, all mobs and dropped item entities in the cave arena are removed.
 - Event mobs' normal item drops are replaced by one random mineral reward. Rare mobs drop four times the regular amount (emerald: 8–16).
