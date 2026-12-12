@@ -1,0 +1,389 @@
+package com.kaiian.mineralcave;
+
+import it.unimi.dsi.fastutil.longs.LongSet;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.TagKey;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.ChunkPos;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.living.LivingDropsEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.level.BlockEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
+import java.util.UUID;
+
+public final class MineralCaveEvents {
+    private static final ResourceKey<Level> CAVE_DIMENSION =
+            ResourceKey.create(Registries.DIMENSION, new ResourceLocation("mineralcave", "mineral_cave"));
+    private static final TagKey<net.minecraft.world.level.block.Block> ORES =
+            TagKey.create(Registries.BLOCK, new ResourceLocation("forge", "ores"));
+    private static final ResourceLocation CRAB_ID = new ResourceLocation("cataclysm", "amethyst_crab");
+
+    // 낮은 확률: 광석 블록을 캘 때마다 1/1000 확률
+    private static final int PORTAL_CHANCE_DENOMINATOR = 1000;
+    private static final long PORTAL_WAIT_TICKS = 20L * 60L;
+    private static final long JOIN_WINDOW_TICKS = 20L * 20L;
+    private static final long COUNTDOWN_TICKS = 20L * 3L;
+    private static final long EVENT_DURATION_TICKS = 20L * 60L;
+
+    private static PortalState portal;
+    private static EventState activeEvent;
+    private static final Map<UUID, ReturnPoint> PENDING_RETURNS = new HashMap<>();
+    private static final Random RANDOM = new Random();
+
+    private MineralCaveEvents() {}
+
+    @SubscribeEvent
+    public static void onOreBroken(BlockEvent.BreakEvent event) {
+        if (!(event.getPlayer() instanceof ServerPlayer player)) return;
+        if (!(event.getLevel() instanceof ServerLevel level)) return;
+        if (!event.getState().is(ORES)) return;
+        if (portal != null || activeEvent != null) return;
+        if (level.dimension() != Level.OVERWORLD) return;
+        if (RANDOM.nextInt(PORTAL_CHANCE_DENOMINATOR) != 0) return;
+
+        BlockPos pos = event.getPos().above();
+        long chunkKey = ChunkPos.asLong(pos);
+        LongSet forced = level.getForcedChunks();
+        boolean alreadyForced = forced.contains(chunkKey);
+        level.setChunkForced(pos.getX() >> 4, pos.getZ() >> 4, true);
+        portal = new PortalState(level, pos.immutable(), level.getGameTime() + PORTAL_WAIT_TICKS, alreadyForced);
+        announce(level, pos, "희귀한 광물 포탈이 생성되었습니다!");
+    }
+
+    @SubscribeEvent
+    public static void onServerTick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) return;
+        MinecraftServer server = event.getServer();
+        long now = server.overworld().getGameTime();
+
+        if (portal != null) {
+            if (!portal.started && now >= portal.expiresAt) {
+                removePortal();
+            } else if (!portal.closed) {
+                showPortalParticles();
+                detectEntrants(server, now);
+            }
+        }
+
+        if (activeEvent != null) {
+            tickEvent(server, now);
+        }
+    }
+
+    private static void detectEntrants(MinecraftServer server, long now) {
+        if (portal == null || portal.closed) return;
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            if (player.level() != portal.level) continue;
+            if (player.distanceToSqr(portal.pos.getX() + 0.5, portal.pos.getY() + 0.5, portal.pos.getZ() + 0.5) > 3.0) continue;
+            if (portal.started && now > portal.joinUntil) continue;
+            if (portal.participants.containsKey(player.getUUID())) continue;
+
+            ServerLevel cave = server.getLevel(CAVE_DIMENSION);
+            if (cave == null) {
+                player.displayClientMessage(Component.literal("광물 동굴 차원을 불러오지 못했습니다. 서버 관리자에게 문의하세요."), false);
+                return;
+            }
+
+            portal.participants.put(player.getUUID(), ReturnPoint.capture(player));
+            if (!portal.started) {
+                portal.started = true;
+                portal.joinUntil = now + JOIN_WINDOW_TICKS;
+                portal.countdownEndsAt = now + COUNTDOWN_TICKS;
+                activeEvent = new EventState(portal, portal.countdownEndsAt + EVENT_DURATION_TICKS);
+                prepareCave(cave);
+                broadcast(portal, "광물 동굴 이벤트가 시작됩니다!");
+            } else {
+                broadcast(portal, player.getName().getString() + "님이 광물 동굴에 합류했습니다!");
+            }
+
+            player.teleportTo(cave, 0.5, 81.0, 0.5, player.getYRot(), player.getXRot());
+            showTitle(player, "광물 동굴", "잠시 후 몬스터가 나타납니다.");
+        }
+    }
+
+    private static void tickEvent(MinecraftServer server, long now) {
+        EventState state = activeEvent;
+        if (state == null) return;
+
+        if (portal != null && !portal.closed && now >= portal.joinUntil) {
+            removePortal();
+        }
+
+        if (!state.spawned) {
+            long ticksLeft = state.portal.countdownEndsAt - now;
+            if (ticksLeft <= 0) {
+                spawnCrabs(server, state);
+                state.spawned = true;
+                broadcast(state.portal, "자수정 게 23마리가 나타났습니다! 60초 동안 처치하세요!");
+            } else if (ticksLeft % 20 == 0) {
+                String number = String.valueOf(Math.max(1, ticksLeft / 20));
+                for (UUID id : state.portal.participants.keySet()) {
+                    ServerPlayer player = server.getPlayerList().getPlayer(id);
+                    if (player != null) showTitle(player, number, "준비하세요!");
+                }
+            }
+            return;
+        }
+
+        long remaining = state.endsAt - now;
+        if (remaining <= 0) {
+            finishEvent(server);
+            return;
+        }
+
+        int seconds = (int) Math.ceil(remaining / 20.0);
+        for (UUID id : state.portal.participants.keySet()) {
+            ServerPlayer player = server.getPlayerList().getPlayer(id);
+            if (player == null || player.level().dimension() != CAVE_DIMENSION) continue;
+            player.displayClientMessage(Component.literal("광물 동굴 종료까지: " + seconds + "초"), true);
+            if (seconds == 5 && remaining % 20 == 0) {
+                showTitle(player, "5초 남았습니다!", "곧 원래 위치로 돌아갑니다.");
+                player.playNotifySound(SoundEvents.NOTE_BLOCK_CHIME, SoundSource.MASTER, 1.0F, 1.0F);
+            }
+        }
+    }
+
+    private static void spawnCrabs(MinecraftServer server, EventState state) {
+        ServerLevel cave = server.getLevel(CAVE_DIMENSION);
+        if (cave == null) return;
+
+        EntityType<?> crabType = BuiltInRegistries.ENTITY_TYPE.get(CRAB_ID);
+        if (crabType == EntityType.PIG) {
+            broadcast(state.portal, "Cataclysm의 자수정 게를 찾을 수 없습니다. Cataclysm 설치를 확인하세요.");
+            return;
+        }
+
+        for (int i = 0; i < 23; i++) {
+            Entity entity = crabType.create(cave);
+            if (!(entity instanceof Mob mob)) continue;
+
+            double angle = (Math.PI * 2.0 * i) / 23.0;
+            double radius = 7.0 + (i % 3);
+            double x = 0.5 + Math.cos(angle) * radius;
+            double z = 0.5 + Math.sin(angle) * radius;
+            mob.moveTo(x, 81.0, z, (float) (angle * 180.0 / Math.PI), 0.0F);
+
+            boolean rare = i >= 20;
+            double health = rare ? 1000.0 : 200.0;
+            AttributeInstance maxHealth = mob.getAttribute(Attributes.MAX_HEALTH);
+            if (maxHealth != null) {
+                maxHealth.setBaseValue(health);
+                mob.setHealth((float) health);
+            }
+            mob.getPersistentData().putBoolean("MineralCaveEventMob", true);
+            mob.getPersistentData().putBoolean("MineralCaveRareMob", rare);
+            mob.setPersistenceRequired();
+            if (rare) {
+                mob.setCustomName(Component.literal("희귀 자수정 게"));
+                mob.setCustomNameVisible(true);
+            }
+            if (cave.addFreshEntity(mob)) state.mobIds.add(mob.getUUID());
+        }
+    }
+
+    @SubscribeEvent
+    public static void onCrabDrops(LivingDropsEvent event) {
+        if (!(event.getEntity().level() instanceof ServerLevel level)) return;
+        if (!event.getEntity().getPersistentData().getBoolean("MineralCaveEventMob")) return;
+
+        boolean rare = event.getEntity().getPersistentData().getBoolean("MineralCaveRareMob");
+        event.getDrops().clear();
+
+        Item reward;
+        int min;
+        int max;
+        switch (RANDOM.nextInt(7)) {
+            case 0 -> { reward = Items.COAL; min = 16; max = 32; }
+            case 1 -> { reward = Items.IRON_INGOT; min = 8; max = 16; }
+            case 2 -> { reward = Items.GOLD_INGOT; min = 4; max = 8; }
+            case 3 -> { reward = Items.DIAMOND; min = 1; max = 3; }
+            case 4 -> { reward = Items.EMERALD; min = 2; max = 5; }
+            case 5 -> { reward = Items.REDSTONE; min = 16; max = 32; }
+            default -> { reward = Items.LAPIS_LAZULI; min = 16; max = 32; }
+        }
+        int count = min + RANDOM.nextInt(max - min + 1);
+        if (rare) count *= 4;
+        ItemEntity drop = new ItemEntity(level, event.getEntity().getX(), event.getEntity().getY(),
+                event.getEntity().getZ(), new ItemStack(reward, count));
+        drop.setDefaultPickUpDelay();
+        level.addFreshEntity(drop);
+    }
+
+    @SubscribeEvent
+    public static void onPlayerRespawn(PlayerEvent.PlayerRespawnEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        ReturnPoint point = PENDING_RETURNS.remove(player.getUUID());
+        if (point == null && activeEvent != null) point = activeEvent.portal.participants.get(player.getUUID());
+        if (point == null) return;
+        ReturnPoint destination = point;
+        MinecraftServer server = player.getServer();
+        if (server != null) server.execute(() -> destination.teleport(player));
+    }
+
+    private static void prepareCave(ServerLevel cave) {
+        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+        for (int x = -16; x <= 16; x++) {
+            for (int z = -16; z <= 16; z++) {
+                cursor.set(x, 80, z);
+                cave.setBlockAndUpdate(cursor, Blocks.DEEPSLATE_TILES.defaultBlockState());
+                for (int y = 81; y <= 88; y++) {
+                    cursor.set(x, y, z);
+                    cave.setBlockAndUpdate(cursor, Blocks.AIR.defaultBlockState());
+                }
+            }
+        }
+    }
+
+    private static void showPortalParticles() {
+        if (portal == null) return;
+        ServerLevel level = portal.level;
+        BlockPos pos = portal.pos;
+        if (level.getGameTime() % 5 != 0) return;
+        for (int i = 0; i < 12; i++) {
+            double angle = (Math.PI * 2.0 * i) / 12.0;
+            level.sendParticles(ParticleTypes.PORTAL,
+                    pos.getX() + 0.5 + Math.cos(angle) * 0.8,
+                    pos.getY() + 1.0 + RANDOM.nextDouble() * 1.5,
+                    pos.getZ() + 0.5 + Math.sin(angle) * 0.8,
+                    2, 0.05, 0.15, 0.05, 0.02);
+        }
+    }
+
+    private static void finishEvent(MinecraftServer server) {
+        EventState state = activeEvent;
+        if (state == null) return;
+        removePortal();
+
+        ServerLevel cave = server.getLevel(CAVE_DIMENSION);
+        if (cave != null) {
+            for (UUID id : state.mobIds) {
+                Entity entity = cave.getEntity(id);
+                if (entity != null) entity.discard();
+            }
+        }
+
+        for (Map.Entry<UUID, ReturnPoint> entry : state.portal.participants.entrySet()) {
+            ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
+            if (player != null && player.isAlive()) {
+                entry.getValue().teleport(player);
+            } else {
+                PENDING_RETURNS.put(entry.getKey(), entry.getValue());
+            }
+        }
+        broadcast(state.portal, "광물 동굴 이벤트가 종료되었습니다.");
+        activeEvent = null;
+        portal = null;
+    }
+
+    private static void removePortal() {
+        if (portal == null || portal.closed) return;
+        portal.closed = true;
+        if (!portal.wasForced) {
+            portal.level.setChunkForced(portal.pos.getX() >> 4, portal.pos.getZ() >> 4, false);
+        }
+        portal = null;
+    }
+
+    private static void announce(ServerLevel level, BlockPos pos, String message) {
+        for (ServerPlayer player : level.players()) {
+            if (player.distanceToSqr(pos.getX(), pos.getY(), pos.getZ()) < 96.0 * 96.0) {
+                player.displayClientMessage(Component.literal(message), false);
+            }
+        }
+    }
+
+    private static void broadcast(PortalState state, String message) {
+        if (state == null) return;
+        MinecraftServer server = state.level.getServer();
+        if (server == null) return;
+        for (UUID id : state.participants.keySet()) {
+            ServerPlayer player = server.getPlayerList().getPlayer(id);
+            if (player != null) player.displayClientMessage(Component.literal(message), false);
+        }
+    }
+
+    private static void showTitle(ServerPlayer player, String title, String subtitle) {
+        player.connection.send(new ClientboundSetTitlesAnimationPacket(0, 35, 10));
+        player.connection.send(new ClientboundSetTitleTextPacket(Component.literal(title)));
+        player.connection.send(new ClientboundSetSubtitleTextPacket(Component.literal(subtitle)));
+    }
+
+    private record ReturnPoint(ResourceKey<Level> dimension, double x, double y, double z, float yaw, float pitch) {
+        static ReturnPoint capture(ServerPlayer player) {
+            return new ReturnPoint(player.level().dimension(), player.getX(), player.getY(), player.getZ(),
+                    player.getYRot(), player.getXRot());
+        }
+
+        void teleport(ServerPlayer player) {
+            MinecraftServer server = player.getServer();
+            if (server == null) return;
+            ServerLevel destination = server.getLevel(dimension);
+            if (destination != null) player.teleportTo(destination, x, y, z, yaw, pitch);
+        }
+    }
+
+    private static final class PortalState {
+        final ServerLevel level;
+        final BlockPos pos;
+        final long expiresAt;
+        final boolean wasForced;
+        final Map<UUID, ReturnPoint> participants = new HashMap<>();
+        boolean started;
+        boolean closed;
+        long joinUntil;
+        long countdownEndsAt;
+
+        PortalState(ServerLevel level, BlockPos pos, long expiresAt, boolean wasForced) {
+            this.level = level;
+            this.pos = pos;
+            this.expiresAt = expiresAt;
+            this.wasForced = wasForced;
+        }
+    }
+
+    private static final class EventState {
+        final PortalState portal;
+        final long endsAt;
+        final Set<UUID> mobIds = new HashSet<>();
+        boolean spawned;
+
+        EventState(PortalState portal, long endsAt) {
+            this.portal = portal;
+            this.endsAt = endsAt;
+        }
+    }
+}
