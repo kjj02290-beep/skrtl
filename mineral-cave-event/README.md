@@ -1,0 +1,54 @@
+# Mineral Cave Event (Minecraft 1.20.1 Forge)
+
+Standalone Forge server mod for the shared timed mineral-cave event.
+
+## Build
+
+- Minecraft: 1.20.1
+- Forge: 47.4.29
+- Java: 17
+- Gradle: 8.8
+
+From the repository root:
+
+```bash
+gradle --no-daemon -p mineral-cave-event clean build
+```
+
+The output JAR is written to `mineral-cave-event/build/libs/mineral-cave-event-1.0.0.jar`.
+
+## Runtime requirements
+
+- Install this JAR on the Forge server.
+- Cataclysm for Minecraft 1.20.1 must also be installed and must register `cataclysm:amethyst_crab`.
+- Players need the normal client-side Cataclysm installation to render and interact with that mob. This event mod itself contains no custom client assets or screens.
+
+## Current event rules
+
+- Mining a block in the `forge:ores` tag has a 1-in-1000 chance to create a portal.
+- Portal expires after 60 seconds if nobody enters.
+- The first entrant starts the shared event and a 3-second countdown.
+- The portal remains open for 20 seconds after the first entrant, allowing other players to join the same event.
+- 20 regular Amethyst Crabs (200 HP) and 3 rare Amethyst Crabs (1,000 HP) spawn.
+- The shared cave timer is 60 seconds after the countdown.
+- At 5 seconds remaining, players receive a title warning and chime.
+- Players are returned to their individual entry locations when the event ends. Return coordinates are also written to player persistent data to support death/relogin recovery.
+- Event mobs' normal item drops are replaced by one random mineral reward. Rare mobs drop four times the regular amount.
+
+## Random rewards
+
+| Reward | Regular crab | Rare crab |
+|---|---:|---:|
+| Coal | 16–32 | 64–128 |
+| Iron ingot | 8–16 | 32–64 |
+| Gold ingot | 4–8 | 16–32 |
+| Diamond | 1–3 | 4–12 |
+| Emerald | 2–5 | 8–20 |
+| Redstone | 16–32 | 64–128 |
+| Lapis lazuli | 16–32 | 64–128 |
+
+## Notes
+
+- The portal is a server-side particle-based interaction point, not a vanilla Nether Portal block.
+- The cave is a separate custom dimension supplied as data-pack registry data in this mod JAR.
+- The event has not yet been verified in a live server with the user's full modpack. GitHub Actions verifies Java compilation; an in-game multiplayer test is still required.
