@@ -1,0 +1,30 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+
+[[mods]]
+modId="mineralcave"
+version="1.0.0"
+displayName="Mineral Cave Event"
+description='''A shared timed mineral cave event for Minecraft 1.20.1 servers.'''
+
+[[dependencies.mineralcave]]
+modId="forge"
+mandatory=true
+versionRange="[47.4.29,)"
+ordering="NONE"
+side="SERVER"
+
+[[dependencies.mineralcave]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.20.2)"
+ordering="NONE"
+side="SERVER"
+
+[[dependencies.mineralcave]]
+modId="cataclysm"
+mandatory=false
+versionRange="[0,)"
+ordering="AFTER"
+side="SERVER"
