@@ -3,7 +3,7 @@
   "generator": {
     "type": "minecraft:flat",
     "settings": {
-      "biome": "minecraft:dripstone_caves",
+      "biome": "minecraft:lush_caves",
       "features": false,
       "lakes": false,
       "layers": [
