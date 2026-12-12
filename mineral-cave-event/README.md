@@ -25,7 +25,7 @@ The output JAR is written to `mineral-cave-event/build/libs/mineral-cave-event-1
 
 ## Current event rules
 
-- Mining a block in the `forge:ores` tag has a 1-in-1000 chance to create a portal.
+- Mining a block in the `forge:ores` tag has a 1-in-100 chance (1%) to create a portal.
 - Portal expires after 60 seconds if nobody enters.
 - The first entrant starts the shared event and a 3-second countdown.
 - The portal remains open for 20 seconds after the first entrant, allowing other players to join the same event.
@@ -34,6 +34,16 @@ The output JAR is written to `mineral-cave-event/build/libs/mineral-cave-event-1
 - At 5 seconds remaining, players receive a title warning and chime.
 - Players are returned to their individual entry locations when the event ends. Return coordinates are also written to player persistent data to support death/relogin recovery.
 - Event mobs' normal item drops are replaced by one random mineral reward. Rare mobs drop four times the regular amount.
+
+## Admin command
+
+Run this command as an operator (permission level 2) while in the Overworld:
+
+```mcfunction
+/mineralcave spawn
+```
+
+The portal is created one block above the command execution position. From the server console, it is created above the console's command position (normally world spawn). The command is rejected if an event or portal is already active.
 
 ## Random rewards
 
