@@ -9,6 +9,7 @@ import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -110,6 +111,11 @@ public final class MineralCaveEvents {
             if (portal.started && now > portal.joinUntil) continue;
             if (portal.participants.containsKey(player.getUUID())) continue;
 
+            if (!BuiltInRegistries.ENTITY_TYPE.containsKey(CRAB_ID)) {
+                player.displayClientMessage(Component.literal("Cataclysm의 자수정 게(cataclysm:amethyst_crab)를 찾을 수 없습니다."), false);
+                removePortal();
+                return;
+            }
             ServerLevel cave = server.getLevel(CAVE_DIMENSION);
             if (cave == null) {
                 player.displayClientMessage(Component.literal("광물 동굴 차원을 불러오지 못했습니다. 서버 관리자에게 문의하세요."), false);
@@ -251,6 +257,7 @@ public final class MineralCaveEvents {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         ReturnPoint point = PENDING_RETURNS.remove(player.getUUID());
         if (point == null && activeEvent != null) point = activeEvent.portal.participants.get(player.getUUID());
+        if (point == null) point = ReturnPoint.readFromPlayer(player);
         if (point == null) return;
         ReturnPoint destination = point;
         MinecraftServer server = player.getServer();
@@ -321,9 +328,11 @@ public final class MineralCaveEvents {
     public static void onPlayerLogin(PlayerEvent.PlayerLoggedInEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         ReturnPoint point = PENDING_RETURNS.remove(player.getUUID());
+        if (point == null) point = ReturnPoint.readFromPlayer(player);
         if (point != null) {
+            ReturnPoint destination = point;
             MinecraftServer server = player.getServer();
-            if (server != null) server.execute(() -> point.teleport(player));
+            if (server != null) server.execute(() -> destination.teleport(player));
         }
     }
 
@@ -388,15 +397,45 @@ public final class MineralCaveEvents {
 
     private record ReturnPoint(ResourceKey<Level> dimension, double x, double y, double z, float yaw, float pitch) {
         static ReturnPoint capture(ServerPlayer player) {
-            return new ReturnPoint(player.level().dimension(), player.getX(), player.getY(), player.getZ(),
+            ReturnPoint point = new ReturnPoint(player.level().dimension(), player.getX(), player.getY(), player.getZ(),
                     player.getYRot(), player.getXRot());
+            CompoundTag tag = player.getPersistentData();
+            tag.putBoolean("MineralCaveReturnPending", true);
+            tag.putString("MineralCaveReturnDimension", point.dimension.location().toString());
+            tag.putDouble("MineralCaveReturnX", point.x);
+            tag.putDouble("MineralCaveReturnY", point.y);
+            tag.putDouble("MineralCaveReturnZ", point.z);
+            tag.putFloat("MineralCaveReturnYaw", point.yaw);
+            tag.putFloat("MineralCaveReturnPitch", point.pitch);
+            return point;
+        }
+
+        static ReturnPoint readFromPlayer(ServerPlayer player) {
+            CompoundTag tag = player.getPersistentData();
+            if (!tag.getBoolean("MineralCaveReturnPending")) return null;
+            ResourceLocation id = ResourceLocation.tryParse(tag.getString("MineralCaveReturnDimension"));
+            if (id == null) return null;
+            ResourceKey<Level> dimension = ResourceKey.create(Registries.DIMENSION, id);
+            return new ReturnPoint(dimension, tag.getDouble("MineralCaveReturnX"),
+                    tag.getDouble("MineralCaveReturnY"), tag.getDouble("MineralCaveReturnZ"),
+                    tag.getFloat("MineralCaveReturnYaw"), tag.getFloat("MineralCaveReturnPitch"));
         }
 
         void teleport(ServerPlayer player) {
             MinecraftServer server = player.getServer();
             if (server == null) return;
             ServerLevel destination = server.getLevel(dimension);
-            if (destination != null) player.teleportTo(destination, x, y, z, yaw, pitch);
+            if (destination != null) {
+                player.teleportTo(destination, x, y, z, yaw, pitch);
+                CompoundTag tag = player.getPersistentData();
+                tag.remove("MineralCaveReturnPending");
+                tag.remove("MineralCaveReturnDimension");
+                tag.remove("MineralCaveReturnX");
+                tag.remove("MineralCaveReturnY");
+                tag.remove("MineralCaveReturnZ");
+                tag.remove("MineralCaveReturnYaw");
+                tag.remove("MineralCaveReturnPitch");
+            }
         }
     }
 
