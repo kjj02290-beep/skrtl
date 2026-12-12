@@ -31,6 +31,10 @@ The output JAR is written to `mineral-cave-event/build/libs/mineral-cave-event-1
 - The portal remains open for 20 seconds after the first entrant, allowing other players to join the same event.
 - 20 regular Amethyst Crabs (50 HP) and 3 rare Amethyst Crabs (200 HP) spawn. Rare crabs have the Glowing effect. Regular and rare crabs retain their original model size.
 - The shared cave timer is 60 seconds after the countdown.
+- On the first entrant, one of five cave variants is selected uniformly at random (20% each) and remains fixed for the whole shared event: Moss (low), Amethyst (low), Dripstone (medium), Deep Dark (medium), or Magma Trace (hard). Later entrants join the same variant.
+- Each generated cave contains 4–8 random rare ore clusters and 2–5 treasure chests depending on difficulty. Chest contents scale with the cave difficulty; hard caves can contain Netherite Scrap.
+- At event completion, each online participant receives a risk bonus: low = 1 diamond + 2 emeralds, medium = 3 diamonds + 5 emeralds, hard = 5 diamonds + 8 emeralds.
+- The arena is enclosed by a bedrock outer shell (walls, floor, and ceiling). Block breaking and block placement are disabled in the cave dimension.
 - At 5 seconds remaining, players receive a title warning and chime.
 - Players are returned to their individual entry locations when the event ends. Return coordinates are also written to player persistent data to support death/relogin recovery. At event end, all mobs and dropped item entities in the cave arena are removed.
 - Event mobs' normal item drops are replaced by one random mineral reward. Rare mobs drop four times the regular amount (emerald: 8–16).
@@ -60,5 +64,5 @@ The portal is created one block above the command execution position. From the s
 ## Notes
 
 - The portal is a server-side particle-based interaction point, not a vanilla Nether Portal block. Its opening is shown as a large vertical purple oval with bright End Rod highlights.
-- The cave is a separate custom dimension supplied as data-pack registry data in this mod JAR. Its arena is approximately 50% wider and longer than the previous version, uses the lush caves biome, and is manually decorated with moss, rooted dirt, azaleas, hanging roots, and spore blossoms. No water blocks are placed. The JAR includes `pack.mcmeta` for the Minecraft 1.20.1 data pack format; fully stop and restart the server after installing an updated JAR so the dimension registry is loaded.
+- The cave is a separate custom dimension supplied as data-pack registry data in this mod JAR. The generated arena uses one of five randomly selected visual variants, rare ore clusters, and treasure chests. Its outer shell is bedrock and the dimension blocks player block placement and breaking. No water blocks are placed. The JAR includes `pack.mcmeta` for the Minecraft 1.20.1 data pack format; fully stop and restart the server after installing an updated JAR so the dimension registry is loaded.
 - The event has not yet been verified in a live server with the user's full modpack. GitHub Actions verifies Java compilation; an in-game multiplayer test is still required.
