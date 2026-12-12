@@ -36,6 +36,8 @@ import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.event.server.ServerStoppingEvent;
+import net.minecraftforge.event.RegisterCommandsEvent;
+import net.minecraft.commands.Commands;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -51,8 +53,8 @@ public final class MineralCaveEvents {
             TagKey.create(Registries.BLOCK, new ResourceLocation("forge", "ores"));
     private static final ResourceLocation CRAB_ID = new ResourceLocation("cataclysm", "amethyst_crab");
 
-    // 낮은 확률: 광석 블록을 캘 때마다 1/1000 확률
-    private static final int PORTAL_CHANCE_DENOMINATOR = 1000;
+    // 광석 블록을 캘 때마다 1/100 확률 (1%)
+    private static final int PORTAL_CHANCE_DENOMINATOR = 100;
     private static final long PORTAL_WAIT_TICKS = 20L * 60L;
     private static final long JOIN_WINDOW_TICKS = 20L * 20L;
     private static final long COUNTDOWN_TICKS = 20L * 3L;
@@ -74,7 +76,38 @@ public final class MineralCaveEvents {
         if (!level.dimension().equals(Level.OVERWORLD)) return;
         if (RANDOM.nextInt(PORTAL_CHANCE_DENOMINATOR) != 0) return;
 
-        BlockPos pos = event.getPos().above();
+        createPortal(level, event.getPos().above());
+    }
+
+    @SubscribeEvent
+    public static void onRegisterCommands(RegisterCommandsEvent event) {
+        event.getDispatcher().register(
+                Commands.literal("mineralcave")
+                        .requires(source -> source.hasPermission(2))
+                        .then(Commands.literal("spawn")
+                                .executes(context -> {
+                                    var source = context.getSource();
+                                    ServerLevel level = source.getLevel();
+                                    if (!level.dimension().equals(Level.OVERWORLD)) {
+                                        source.sendFailure(Component.literal("이 명령어는 오버월드에서만 사용할 수 있습니다."));
+                                        return 0;
+                                    }
+                                    if (portal != null || activeEvent != null) {
+                                        source.sendFailure(Component.literal("이미 포탈이 있거나 광물 동굴 이벤트가 진행 중입니다."));
+                                        return 0;
+                                    }
+                                    BlockPos pos = BlockPos.containing(source.getPosition()).above();
+                                    createPortal(level, pos);
+                                    source.sendSuccess(() -> Component.literal(
+                                            "광물 동굴 포탈을 소환했습니다. 위치: " +
+                                                    pos.getX() + ", " + pos.getY() + ", " + pos.getZ()), true);
+                                    return 1;
+                                }))
+        );
+    }
+
+    private static void createPortal(ServerLevel level, BlockPos pos) {
+        if (portal != null || activeEvent != null) return;
         long chunkKey = ChunkPos.asLong(pos.getX() >> 4, pos.getZ() >> 4);
         LongSet forced = level.getForcedChunks();
         boolean alreadyForced = forced.contains(chunkKey);
