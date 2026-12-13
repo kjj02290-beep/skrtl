@@ -573,8 +573,10 @@ public final class MineralCaveEvents {
 
     private static void spawnTreasureChests(ServerLevel cave, CaveVariant variant) {
         int chestCount = 2 + variant.difficulty + RANDOM.nextInt(2);
+        // Keep every chest in a side chamber, away from the central spawn room.
+        // On hard caves, the fifth chest shares a side chamber but uses a different random position.
         int[][] roomCenters = {
-                { 0, 28 }, { 0, -28 }, { 28, 0 }, { -28, 0 }, { 12, 12 }
+                { 0, 28 }, { 0, -28 }, { 28, 0 }, { -28, 0 }
         };
         Set<BlockPos> placed = new HashSet<>();
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
