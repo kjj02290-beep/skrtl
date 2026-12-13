@@ -326,6 +326,22 @@ public final class MineralCaveEvents {
 
             java.lang.reflect.Method setRarity = entityData.getClass().getMethod("setRarity", String.class);
             setRarity.invoke(entityData, "common");
+
+            // Clear any affixes that may have been rolled before the rarity override,
+            // then roll the affix data using the Common mob-rarity definition.
+            Object commonRarity = entityData.getClass().getMethod("getMobRarity").invoke(entityData);
+            Object affixData = entityData.getClass().getMethod("getAffixData").invoke(entityData);
+            java.lang.reflect.Method randomizeAffixes = null;
+            for (java.lang.reflect.Method method : affixData.getClass().getMethods()) {
+                if (method.getName().equals("randomizeAffixes") && method.getParameterCount() == 1) {
+                    randomizeAffixes = method;
+                    break;
+                }
+            }
+            if (randomizeAffixes != null && commonRarity != null) {
+                randomizeAffixes.invoke(affixData, commonRarity);
+            }
+
             java.lang.reflect.Method setEquipsChanged = entityData.getClass().getMethod("setEquipsChanged");
             setEquipsChanged.invoke(entityData);
         } catch (ClassNotFoundException ignored) {
@@ -440,9 +456,9 @@ public final class MineralCaveEvents {
                 { 28, -6 }, { 28, 6 }, { -28, -6 }, { -28, 6 }
         };
         for (int[] point : lightPositions) {
-            cursor.set(point[0], 91, point[1]);
+            cursor.set(point[0], FLOOR_Y + 1, point[1]);
             cave.setBlockAndUpdate(cursor, variant.accent.defaultBlockState());
-            cursor.set(point[0], 92, point[1]);
+            cursor.set(point[0], FLOOR_Y + 2, point[1]);
             cave.setBlockAndUpdate(cursor, variant.light.defaultBlockState());
         }
 
