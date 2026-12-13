@@ -65,15 +65,20 @@ public final class MineralCaveEvents {
     private static final long EVENT_DURATION_TICKS = 20L * 60L;
     private static final long END_SCREEN_TICKS = 20L;
 
-    // 81x81 playable dungeon, surrounded by an invisible-from-inside bedrock shell.
-    private static final int ARENA_MIN = -40;
-    private static final int ARENA_MAX = 40;
-    private static final int SHELL_MIN = -42;
-    private static final int SHELL_MAX = 42;
+    // 161x161 playable dungeon, surrounded by an invisible-from-inside bedrock shell.
+    private static final int ARENA_MIN = -80;
+    private static final int ARENA_MAX = 80;
+    private static final int SHELL_MIN = -82;
+    private static final int SHELL_MAX = 82;
     private static final int FLOOR_Y = 80;
     private static final int ROOM_MIN_Y = 81;
-    private static final int ROOM_MAX_Y = 94;
-    private static final int CEILING_Y = 95;
+    private static final int ROOM_MAX_Y = 99;
+    private static final int CEILING_Y = 100;
+    private static final int[][] CHAMBER_CENTERS = {
+            { -52, -50 }, { 0, -54 }, { 52, -50 },
+            { -56, 0 },   { 0, 0 },   { 56, 0 },
+            { -52, 50 },  { 0, 54 },  { 52, 50 }
+    };
 
     private static PortalState portal;
     private static EventState activeEvent;
@@ -224,7 +229,7 @@ public final class MineralCaveEvents {
             if (ticksLeft <= 0) {
                 spawnCrabs(server, state);
                 state.spawned = true;
-                broadcast(state.portal, "자수정 게 23마리가 나타났습니다! 60초 동안 탐험하세요!");
+                broadcast(state.portal, "자수정 게 46마리가 동굴 곳곳에 나타났습니다! 60초 동안 탐험하세요!");
             } else if (ticksLeft % 20 == 0) {
                 String number = String.valueOf(Math.max(1, ticksLeft / 20));
                 for (UUID id : state.portal.participants.keySet()) {
@@ -271,24 +276,22 @@ public final class MineralCaveEvents {
     private static void spawnCrabs(MinecraftServer server, EventState state) {
         ServerLevel cave = server.getLevel(CAVE_DIMENSION);
         if (cave == null) return;
-
         EntityType<?> crabType = BuiltInRegistries.ENTITY_TYPE.get(CRAB_ID);
         if (crabType == EntityType.PIG) {
             broadcast(state.portal, "Cataclysm의 자수정 게를 찾을 수 없습니다. Cataclysm 설치를 확인하세요.");
             return;
         }
 
-        for (int i = 0; i < 23; i++) {
+        // The arena is four times the floor area, so double the event group and
+        // distribute it among the nine cavern chambers instead of one central cluster.
+        for (int i = 0; i < 46; i++) {
             Entity entity = crabType.create(cave);
             if (!(entity instanceof Mob mob)) continue;
+            BlockPos spawnPos = randomMobSpawnPosition(i);
+            mob.moveTo(spawnPos.getX() + 0.5, FLOOR_Y + 1.0, spawnPos.getZ() + 0.5,
+                    RANDOM.nextFloat() * 360.0F, 0.0F);
 
-            double angle = (Math.PI * 2.0 * i) / 23.0;
-            double radius = 7.0 + (i % 3);
-            double x = 0.5 + Math.cos(angle) * radius;
-            double z = 0.5 + Math.sin(angle) * radius;
-            mob.moveTo(x, FLOOR_Y + 1.0, z, (float) (angle * 180.0 / Math.PI), 0.0F);
-
-            boolean rare = i >= 20;
+            boolean rare = i >= 40;
             double health = rare ? 200.0 : 50.0;
             mob.getPersistentData().putBoolean("MineralCaveEventMob", true);
             mob.getPersistentData().putBoolean("MineralCaveRareMob", rare);
@@ -297,22 +300,15 @@ public final class MineralCaveEvents {
                 mob.setCustomName(Component.literal("희귀 자수정 게"));
                 mob.setCustomNameVisible(true);
             }
-
             if (cave.addFreshEntity(mob)) {
                 state.mobIds.add(mob.getUUID());
-
-                // Mine and Slash assigns a random mob rarity on spawn. Override it to Common
-                // for every event crab, including the three event-labelled "rare" crabs.
                 setMineAndSlashCommonRarity(mob);
-
                 AttributeInstance maxHealth = mob.getAttribute(Attributes.MAX_HEALTH);
                 if (maxHealth != null) {
                     maxHealth.setBaseValue(health);
                     mob.setHealth((float) health);
                 }
-                if (rare) {
-                    mob.addEffect(new MobEffectInstance(MobEffects.GLOWING, 20 * 60 * 5, 0, false, true));
-                }
+                if (rare) mob.addEffect(new MobEffectInstance(MobEffects.GLOWING, 20 * 60 * 5, 0, false, true));
             }
         }
     }
@@ -413,58 +409,43 @@ public final class MineralCaveEvents {
     }
 
     private static void prepareCave(ServerLevel cave, CaveVariant variant) {
+        // Empty old chest inventories before replacing blocks, preventing reset drops.
         clearCaveMobsAndDrops(cave);
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
 
-        // Build a solid, themed dungeon shell first. Bedrock is placed behind the visible
-        // cave walls, under the floor and above the ceiling, so players never see it indoors.
         for (int x = SHELL_MIN; x <= SHELL_MAX; x++) {
             for (int z = SHELL_MIN; z <= SHELL_MAX; z++) {
-                for (int y = 78; y <= 98; y++) {
-                    boolean bedrockShell = Math.abs(x) == SHELL_MAX || Math.abs(z) == SHELL_MAX
-                            || y == 78 || y == 79 || y == 97 || y == 98;
+                for (int y = 78; y <= 102; y++) {
+                    boolean shell = Math.abs(x) == SHELL_MAX || Math.abs(z) == SHELL_MAX
+                            || y == 78 || y == 79 || y == 101 || y == 102;
                     cursor.set(x, y, z);
-                    if (bedrockShell) {
-                        cave.setBlockAndUpdate(cursor, Blocks.BEDROCK.defaultBlockState());
-                    } else if (y == FLOOR_Y) {
-                        cave.setBlockAndUpdate(cursor, variant.floor.defaultBlockState());
-                    } else {
-                        // The solid interior is carved into open chambers and connecting tunnels below.
-                        cave.setBlockAndUpdate(cursor, variant.wall.defaultBlockState());
-                    }
+                    if (shell) cave.setBlock(cursor, Blocks.BEDROCK.defaultBlockState(), 2);
+                    else if (y == FLOOR_Y) cave.setBlock(cursor, variant.floor.defaultBlockState(), 2);
+                    else cave.setBlock(cursor, variant.wall.defaultBlockState(), 2);
                 }
             }
         }
 
-        // One large central chamber and four smaller side chambers.
-        carveChamber(cave, 0, 0, 16, 16);
-        carveChamber(cave, 0, 28, 12, 10);
-        carveChamber(cave, 0, -28, 12, 10);
-        carveChamber(cave, 28, 0, 10, 12);
-        carveChamber(cave, -28, 0, 10, 12);
-
-        // Narrower passages connect each side chamber to the open central chamber.
-        carveCorridor(cave, 0, 0, 0, 28, 3);
-        carveCorridor(cave, 0, 0, 0, -28, 3);
-        carveCorridor(cave, 0, 0, 28, 0, 3);
-        carveCorridor(cave, 0, 0, -28, 0, 3);
-
-        // Theme accents and supported lights are placed near chamber edges, not in the spawn area.
-        int[][] lightPositions = {
-                { -10, -10 }, { 10, -10 }, { -10, 10 }, { 10, 10 },
-                { -6, 28 }, { 6, 28 }, { -6, -28 }, { 6, -28 },
-                { 28, -6 }, { 28, 6 }, { -28, -6 }, { -28, 6 }
+        int[][] radii = {
+                {20,18},{21,19},{20,18},{19,21},{23,21},{19,21},{20,18},{21,19},{20,18}
         };
-        for (int[] point : lightPositions) {
-            cursor.set(point[0], FLOOR_Y + 1, point[1]);
-            cave.setBlockAndUpdate(cursor, variant.accent.defaultBlockState());
-            cursor.set(point[0], FLOOR_Y + 2, point[1]);
-            cave.setBlockAndUpdate(cursor, variant.light.defaultBlockState());
+        for (int i = 0; i < CHAMBER_CENTERS.length; i++) {
+            int[] c = CHAMBER_CENTERS[i];
+            carveNaturalChamber(cave, c[0], c[1], radii[i][0], radii[i][1]);
         }
 
-        // The wider arena receives more ore clusters; higher difficulties shift the weights
-        // toward diamonds and emeralds while reducing common lapis/gold clusters.
-        int veinCount = 4 + RANDOM.nextInt(5) + variant.difficulty * 2;
+        for (int i = 0; i < CHAMBER_CENTERS.length; i++) {
+            if (i == 4) continue;
+            carveNaturalCorridor(cave, 0, 0, CHAMBER_CENTERS[i][0], CHAMBER_CENTERS[i][1]);
+        }
+        carveNaturalCorridor(cave,-52,-50,0,-54);
+        carveNaturalCorridor(cave,0,-54,52,-50);
+        carveNaturalCorridor(cave,-52,50,0,54);
+        carveNaturalCorridor(cave,0,54,52,50);
+
+        decorateNaturalCaves(cave, variant);
+
+        int veinCount = 12 + RANDOM.nextInt(9) + variant.difficulty * 3;
         for (int i = 0; i < veinCount; i++) {
             BlockPos center = randomWalkableFloorPosition();
             var ore = chooseRareOre(variant.difficulty);
@@ -472,80 +453,136 @@ public final class MineralCaveEvents {
             for (int j = 0; j < pieces; j++) {
                 int x = center.getX() + RANDOM.nextInt(3) - 1;
                 int z = center.getZ() + RANDOM.nextInt(3) - 1;
-                if (!isWalkableArea(x, z)) continue;
-                cursor.set(x, FLOOR_Y, z);
+                if (!isWalkableArea(x,z)) continue;
+                cursor.set(x,FLOOR_Y,z);
                 BlockPos orePos = cursor.immutable();
-                cave.setBlockAndUpdate(orePos, ore.defaultBlockState());
+                cave.setBlock(orePos,ore.defaultBlockState(),2);
                 MINING_ALLOWED_ORES.add(orePos);
             }
         }
-
-        spawnTreasureChests(cave, variant);
+        spawnTreasureChests(cave,variant);
     }
 
-    private static void carveChamber(ServerLevel cave, int centerX, int centerZ, int radiusX, int radiusZ) {
-        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
-        for (int x = centerX - radiusX; x <= centerX + radiusX; x++) {
-            for (int z = centerZ - radiusZ; z <= centerZ + radiusZ; z++) {
-                double nx = (double) (x - centerX) / radiusX;
-                double nz = (double) (z - centerZ) / radiusZ;
-                if (nx * nx + nz * nz > 1.0) continue;
-                for (int y = ROOM_MIN_Y; y <= ROOM_MAX_Y; y++) {
-                    cursor.set(x, y, z);
-                    cave.setBlockAndUpdate(cursor, Blocks.AIR.defaultBlockState());
+    private static void carveNaturalChamber(ServerLevel cave,int cx,int cz,int rx,int rz) {
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        for(int x=cx-rx-2;x<=cx+rx+2;x++) for(int z=cz-rz-2;z<=cz+rz+2;z++) {
+            if(!insideNaturalChamber(x,z,cx,cz,rx,rz)) continue;
+            int ceiling=naturalCeilingHeight(x,z,cx,cz);
+            for(int y=ROOM_MIN_Y;y<=ceiling;y++) {
+                pos.set(x,y,z);
+                cave.setBlock(pos,Blocks.AIR.defaultBlockState(),2);
+            }
+        }
+    }
+
+    private static void carveNaturalCorridor(ServerLevel cave,int sx,int sz,int ex,int ez) {
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        int steps=Math.max(Math.abs(ex-sx),Math.abs(ez-sz));
+        for(int step=0;step<=steps;step++) {
+            double t=steps==0?0.0:(double)step/steps;
+            int cx=(int)Math.round(sx+(ex-sx)*t+Math.sin(t*Math.PI*2.0)*2.5);
+            int cz=(int)Math.round(sz+(ez-sz)*t+Math.cos(t*Math.PI*2.0)*2.5);
+            int radius=4+(int)Math.round((Math.sin(step*0.19)+1.0)*1.5);
+            int ceiling=88+(int)Math.round((Math.sin(step*0.11)+1.0)*3.0);
+            for(int dx=-radius;dx<=radius;dx++) for(int dz=-radius;dz<=radius;dz++) {
+                if(dx*dx+dz*dz>radius*radius) continue;
+                int x=cx+dx,z=cz+dz;
+                if(Math.abs(x)>=SHELL_MAX-2||Math.abs(z)>=SHELL_MAX-2) continue;
+                for(int y=ROOM_MIN_Y;y<=ceiling;y++) {
+                    pos.set(x,y,z);
+                    cave.setBlock(pos,Blocks.AIR.defaultBlockState(),2);
                 }
             }
         }
     }
 
-    private static void carveCorridor(ServerLevel cave, int startX, int startZ, int endX, int endZ, int radius) {
-        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
-        int steps = Math.max(Math.abs(endX - startX), Math.abs(endZ - startZ));
-        for (int step = 0; step <= steps; step++) {
-            double progress = steps == 0 ? 0.0 : (double) step / steps;
-            int centerX = (int) Math.round(startX + (endX - startX) * progress);
-            int centerZ = (int) Math.round(startZ + (endZ - startZ) * progress);
-            for (int dx = -radius; dx <= radius; dx++) {
-                for (int dz = -radius; dz <= radius; dz++) {
-                    if (dx * dx + dz * dz > radius * radius + 1) continue;
-                    int x = centerX + dx;
-                    int z = centerZ + dz;
-                    if (Math.abs(x) > 38 || Math.abs(z) > 38) continue;
-                    for (int y = ROOM_MIN_Y; y <= ROOM_MAX_Y; y++) {
-                        cursor.set(x, y, z);
-                        cave.setBlockAndUpdate(cursor, Blocks.AIR.defaultBlockState());
-                    }
+    private static void decorateNaturalCaves(ServerLevel cave,CaveVariant variant) {
+        BlockPos.MutableBlockPos pos=new BlockPos.MutableBlockPos();
+        for(int i=0;i<CHAMBER_CENTERS.length;i++) {
+            int cx=CHAMBER_CENTERS[i][0],cz=CHAMBER_CENTERS[i][1];
+            for(int j=0;j<24;j++) {
+                int x=cx+RANDOM.nextInt(29)-14,z=cz+RANDOM.nextInt(29)-14;
+                if(!insideNaturalChamber(x,z,cx,cz,20,19)) continue;
+                if(i==4&&x*x+z*z<100) continue;
+                int feature=RANDOM.nextInt(5);
+                if(feature==0) {
+                    pos.set(x,FLOOR_Y+1,z);
+                    cave.setBlock(pos,Blocks.POINTED_DRIPSTONE.defaultBlockState(),2);
+                } else if(feature==1) {
+                    pos.set(x,FLOOR_Y,z);
+                    cave.setBlock(pos,variant.accent.defaultBlockState(),2);
+                } else if(feature==2&&variant==CaveVariant.MOSS) {
+                    pos.set(x,FLOOR_Y+1,z);
+                    cave.setBlock(pos,Blocks.MOSS_CARPET.defaultBlockState(),2);
+                } else if(feature==3&&variant==CaveVariant.DRIPSTONE) {
+                    pos.set(x,FLOOR_Y,z);
+                    cave.setBlock(pos,Blocks.GRAVEL.defaultBlockState(),2);
+                } else if(feature==4&&variant==CaveVariant.AMETHYST) {
+                    pos.set(x,FLOOR_Y,z);
+                    cave.setBlock(pos,Blocks.CALCITE.defaultBlockState(),2);
                 }
             }
+            for(int j=0;j<3;j++) {
+                int x=cx+RANDOM.nextInt(17)-8,z=cz+RANDOM.nextInt(17)-8;
+                pos.set(x,naturalCeilingHeight(x,z,cx,cz),z);
+                cave.setBlock(pos,variant.light.defaultBlockState(),2);
+            }
+        }
+        for(int i=0;i<12;i++) {
+            int x=RANDOM.nextInt(145)-72,z=RANDOM.nextInt(145)-72;
+            if(!isWalkableArea(x,z)||(x*x+z*z<180)) continue;
+            pos.set(x,FLOOR_Y,z); cave.setBlock(pos,Blocks.CLAY.defaultBlockState(),2);
+            pos.set(x,FLOOR_Y+1,z); cave.setBlock(pos,Blocks.WATER.defaultBlockState(),2);
         }
     }
 
-    private static boolean isWalkableArea(int x, int z) {
-        if (insideEllipse(x, z, 0, 0, 16, 16)
-                || insideEllipse(x, z, 0, 28, 12, 10)
-                || insideEllipse(x, z, 0, -28, 12, 10)
-                || insideEllipse(x, z, 28, 0, 10, 12)
-                || insideEllipse(x, z, -28, 0, 10, 12)) return true;
-
-        return (Math.abs(x) <= 3 && Math.abs(z) <= 28)
-                || (Math.abs(z) <= 3 && Math.abs(x) <= 28);
+    private static int naturalCeilingHeight(int x,int z,int cx,int cz) {
+        double wave=Math.sin(x*0.17+z*0.11)*2.5+Math.cos(z*0.15-x*0.09)*2.0;
+        return Math.max(ROOM_MIN_Y+6,Math.min(ROOM_MAX_Y,91+(int)Math.round(wave)));
     }
 
-    private static boolean insideEllipse(int x, int z, int centerX, int centerZ, int radiusX, int radiusZ) {
-        double nx = (double) (x - centerX) / radiusX;
-        double nz = (double) (z - centerZ) / radiusZ;
-        return nx * nx + nz * nz <= 1.0;
+    private static boolean insideNaturalChamber(int x,int z,int cx,int cz,int rx,int rz) {
+        double nx=(double)(x-cx)/rx,nz=(double)(z-cz)/rz;
+        double rough=Math.sin(x*0.19+z*0.13)*0.055+Math.cos(z*0.17-x*0.11)*0.045;
+        return nx*nx+nz*nz<=1.0+rough;
+    }
+
+    private static boolean isWalkableArea(int x,int z) {
+        for(int[] c:CHAMBER_CENTERS) if(insideNaturalChamber(x,z,c[0],c[1],20,19)) return true;
+        for(int i=0;i<CHAMBER_CENTERS.length;i++) {
+            if(i==4) continue;
+            if(distanceToSegmentSquared(x,z,0,0,CHAMBER_CENTERS[i][0],CHAMBER_CENTERS[i][1])<=49.0) return true;
+        }
+        return distanceToSegmentSquared(x,z,-52,-50,0,-54)<=36.0
+                ||distanceToSegmentSquared(x,z,0,-54,52,-50)<=36.0
+                ||distanceToSegmentSquared(x,z,-52,50,0,54)<=36.0
+                ||distanceToSegmentSquared(x,z,0,54,52,50)<=36.0;
+    }
+
+    private static double distanceToSegmentSquared(double x,double z,double x1,double z1,double x2,double z2) {
+        double dx=x2-x1,dz=z2-z1,len=dx*dx+dz*dz;
+        if(len==0.0) return (x-x1)*(x-x1)+(z-z1)*(z-z1);
+        double t=Math.max(0.0,Math.min(1.0,((x-x1)*dx+(z-z1)*dz)/len));
+        double px=x1+t*dx,pz=z1+t*dz;
+        return (x-px)*(x-px)+(z-pz)*(z-pz);
     }
 
     private static BlockPos randomWalkableFloorPosition() {
-        for (int attempt = 0; attempt < 200; attempt++) {
-            int x = RANDOM.nextInt(75) - 37;
-            int z = RANDOM.nextInt(75) - 37;
-            if (isWalkableArea(x, z) && (x * x + z * z > 100)) {
-                return new BlockPos(x, FLOOR_Y, z);
-            }
+        for(int i=0;i<500;i++) {
+            int x=RANDOM.nextInt(157)-78,z=RANDOM.nextInt(157)-78;
+            if(isWalkableArea(x,z)&&(x*x+z*z>100)) return new BlockPos(x,FLOOR_Y,z);
         }
-        return new BlockPos(0, FLOOR_Y, 0);
+        return new BlockPos(0,FLOOR_Y,0);
+    }
+
+    private static BlockPos randomMobSpawnPosition(int index) {
+        int[] c=CHAMBER_CENTERS[index%CHAMBER_CENTERS.length];
+        for(int i=0;i<100;i++) {
+            int x=c[0]+RANDOM.nextInt(25)-12,z=c[1]+RANDOM.nextInt(25)-12;
+            if(isWalkableArea(x,z)&&(x*x+z*z>64||index%CHAMBER_CENTERS.length!=4))
+                return new BlockPos(x,FLOOR_Y,z);
+        }
+        return new BlockPos(c[0],FLOOR_Y,c[1]);
     }
 
     private static net.minecraft.world.level.block.Block chooseRareOre(int difficulty) {
@@ -571,49 +608,50 @@ public final class MineralCaveEvents {
         return Blocks.LAPIS_ORE;
     }
 
-    private static void spawnTreasureChests(ServerLevel cave, CaveVariant variant) {
-        int chestCount = 2 + variant.difficulty + RANDOM.nextInt(2);
-        // Keep every chest in a side chamber, away from the central spawn room.
-        // On hard caves, the fifth chest shares a side chamber but uses a different random position.
-        int[][] roomCenters = {
-                { 0, 28 }, { 0, -28 }, { 28, 0 }, { -28, 0 }
-        };
-        Set<BlockPos> placed = new HashSet<>();
-        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-
-        for (int i = 0; i < chestCount; i++) {
-            int[] center = roomCenters[i % roomCenters.length];
-            boolean created = false;
-            for (int attempt = 0; attempt < 30 && !created; attempt++) {
-                int x = center[0] + RANDOM.nextInt(9) - 4;
-                int z = center[1] + RANDOM.nextInt(9) - 4;
-                if (!isWalkableArea(x, z) || (x * x + z * z < 180)) continue;
-                pos.set(x, FLOOR_Y + 1, z);
-                BlockPos chestPos = pos.immutable();
-                if (!placed.add(chestPos)) continue;
-
-                cave.setBlockAndUpdate(chestPos, Blocks.CHEST.defaultBlockState());
-                if (cave.getBlockEntity(chestPos) instanceof ChestBlockEntity chest) {
-                    chest.setItem(0, new ItemStack(Items.DIAMOND, 1 + RANDOM.nextInt(2 + variant.difficulty)));
-                    chest.setItem(1, new ItemStack(Items.EMERALD, 2 + RANDOM.nextInt(3 + variant.difficulty * 2)));
-                    chest.setItem(2, new ItemStack(Items.GOLD_INGOT, 4 + RANDOM.nextInt(5 + variant.difficulty * 3)));
-                    if (variant.difficulty >= 1) chest.setItem(3, new ItemStack(Items.AMETHYST_SHARD, 4 + RANDOM.nextInt(5)));
-                    if (variant.difficulty >= 2) chest.setItem(4, new ItemStack(Items.NETHERITE_SCRAP, 1));
+    private static void spawnTreasureChests(ServerLevel cave,CaveVariant variant) {
+        int chestCount=2+variant.difficulty+RANDOM.nextInt(2);
+        Set<BlockPos> placed=new HashSet<>();
+        BlockPos.MutableBlockPos pos=new BlockPos.MutableBlockPos();
+        for(int i=0;i<chestCount;i++) {
+            int chamber=i%CHAMBER_CENTERS.length;
+            if(chamber==4) chamber=5;
+            int cx=CHAMBER_CENTERS[chamber][0],cz=CHAMBER_CENTERS[chamber][1];
+            boolean created=false;
+            for(int attempt=0;attempt<60&&!created;attempt++) {
+                int x=cx+RANDOM.nextInt(17)-8,z=cz+RANDOM.nextInt(17)-8;
+                if(!isWalkableArea(x,z)) continue;
+                pos.set(x,FLOOR_Y+1,z);
+                BlockPos chestPos=pos.immutable();
+                if(!placed.add(chestPos)) continue;
+                cave.setBlock(chestPos,Blocks.CHEST.defaultBlockState(),2);
+                if(cave.getBlockEntity(chestPos) instanceof ChestBlockEntity chest) {
+                    chest.setItem(0,new ItemStack(Items.DIAMOND,1+RANDOM.nextInt(2+variant.difficulty)));
+                    chest.setItem(1,new ItemStack(Items.EMERALD,2+RANDOM.nextInt(3+variant.difficulty*2)));
+                    chest.setItem(2,new ItemStack(Items.GOLD_INGOT,4+RANDOM.nextInt(5+variant.difficulty*3)));
+                    if(variant.difficulty>=1) chest.setItem(3,new ItemStack(Items.AMETHYST_SHARD,4+RANDOM.nextInt(5)));
+                    if(variant.difficulty>=2) chest.setItem(4,new ItemStack(Items.NETHERITE_SCRAP,1));
                     chest.setChanged();
-                    created = true;
+                    created=true;
                 }
             }
         }
     }
 
     private static void clearCaveMobsAndDrops(ServerLevel cave) {
-        AABB dungeonBounds = new AABB(-48.0, -64.0, -48.0, 48.0, 320.0, 48.0);
-        for (Mob mob : cave.getEntitiesOfClass(Mob.class, dungeonBounds)) {
-            mob.discard();
-        }
-        for (ItemEntity item : cave.getEntitiesOfClass(ItemEntity.class, dungeonBounds)) {
-            item.discard();
-        }
+        AABB dungeonBounds = new AABB(-88.0,-64.0,-88.0,88.0,320.0,88.0);
+        for(Mob mob:cave.getEntitiesOfClass(Mob.class,dungeonBounds)) mob.discard();
+
+        // Clear chest inventories before overwriting their block entities during map reset.
+        for(int x=-SHELL_MAX;x<=SHELL_MAX;x++) for(int z=-SHELL_MAX;z<=SHELL_MAX;z++)
+            for(int y=78;y<=102;y++) {
+                BlockPos pos=new BlockPos(x,y,z);
+                if(cave.getBlockEntity(pos) instanceof ChestBlockEntity chest) {
+                    chest.clearContent();
+                    chest.setChanged();
+                }
+            }
+
+        for(ItemEntity item:cave.getEntitiesOfClass(ItemEntity.class,dungeonBounds)) item.discard();
         MINING_ALLOWED_ORES.clear();
     }
 
