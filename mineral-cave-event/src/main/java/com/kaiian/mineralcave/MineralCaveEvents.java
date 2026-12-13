@@ -7,6 +7,7 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -261,6 +262,18 @@ public final class MineralCaveEvents {
         }
 
         int seconds = (int) Math.ceil(remaining / 20.0);
+        // Show the remaining exploration time continuously in the action bar.
+        if (seconds != state.lastTimerDisplaySecond) {
+            state.lastTimerDisplaySecond = seconds;
+            String clock = String.format("%02d:%02d", seconds / 60, seconds % 60);
+            for (UUID id : state.portal.participants.keySet()) {
+                ServerPlayer player = server.getPlayerList().getPlayer(id);
+                if (player != null && player.level().dimension().equals(CAVE_DIMENSION)) {
+                    player.connection.send(new ClientboundSetActionBarTextPacket(
+                            Component.literal("광물 동굴 탐험 남은 시간: " + clock)));
+                }
+            }
+        }
         if (seconds >= 1 && seconds <= 5 && seconds != state.lastCountdownSecond) {
             state.lastCountdownSecond = seconds;
             for (UUID id : state.portal.participants.keySet()) {
@@ -500,39 +513,106 @@ public final class MineralCaveEvents {
         BlockPos.MutableBlockPos pos=new BlockPos.MutableBlockPos();
         for(int i=0;i<CHAMBER_CENTERS.length;i++) {
             int cx=CHAMBER_CENTERS[i][0],cz=CHAMBER_CENTERS[i][1];
-            for(int j=0;j<24;j++) {
-                int x=cx+RANDOM.nextInt(29)-14,z=cz+RANDOM.nextInt(29)-14;
+
+            // General cave dressing: broken floor patches, scattered accents and varied lighting.
+            for(int j=0;j<30;j++) {
+                int x=cx+RANDOM.nextInt(33)-16,z=cz+RANDOM.nextInt(33)-16;
                 if(!insideNaturalChamber(x,z,cx,cz,20,19)) continue;
                 if(i==4&&x*x+z*z<100) continue;
-                int feature=RANDOM.nextInt(5);
+                int feature=RANDOM.nextInt(6);
                 if(feature==0) {
                     pos.set(x,FLOOR_Y+1,z);
-                    cave.setBlock(pos,Blocks.POINTED_DRIPSTONE.defaultBlockState(),2);
-                } else if(feature==1) {
-                    pos.set(x,FLOOR_Y,z);
                     cave.setBlock(pos,variant.accent.defaultBlockState(),2);
-                } else if(feature==2&&variant==CaveVariant.MOSS) {
+                } else if(feature==1&&variant==CaveVariant.MOSS) {
                     pos.set(x,FLOOR_Y+1,z);
                     cave.setBlock(pos,Blocks.MOSS_CARPET.defaultBlockState(),2);
-                } else if(feature==3&&variant==CaveVariant.DRIPSTONE) {
+                } else if(feature==2&&variant==CaveVariant.DRIPSTONE) {
                     pos.set(x,FLOOR_Y,z);
                     cave.setBlock(pos,Blocks.GRAVEL.defaultBlockState(),2);
-                } else if(feature==4&&variant==CaveVariant.AMETHYST) {
-                    pos.set(x,FLOOR_Y,z);
+                } else if(feature==3&&variant==CaveVariant.AMETHYST) {
+                    pos.set(x,FLOOR_Y+1,z);
                     cave.setBlock(pos,Blocks.CALCITE.defaultBlockState(),2);
+                } else if(feature==4&&variant==CaveVariant.SCULK) {
+                    pos.set(x,FLOOR_Y+1,z);
+                    cave.setBlock(pos,Blocks.SCULK_VEIN.defaultBlockState(),2);
                 }
             }
-            for(int j=0;j<3;j++) {
-                int x=cx+RANDOM.nextInt(17)-8,z=cz+RANDOM.nextInt(17)-8;
+
+            // Dripstone caves: thick ceiling deposits and upward-growing floor formations.
+            if(variant==CaveVariant.DRIPSTONE) {
+                for(int j=0;j<13;j++) {
+                    int x=cx+RANDOM.nextInt(25)-12,z=cz+RANDOM.nextInt(25)-12;
+                    if(!insideNaturalChamber(x,z,cx,cz,20,19)) continue;
+                    int ceiling=naturalCeilingHeight(x,z,cx,cz);
+                    int length=2+RANDOM.nextInt(4);
+                    for(int k=0;k<length;k++) {
+                        pos.set(x,ceiling-k,z);
+                        if(cave.getBlockState(pos).isAir())
+                            cave.setBlock(pos,Blocks.DRIPSTONE_BLOCK.defaultBlockState(),2);
+                    }
+                }
+                for(int j=0;j<9;j++) {
+                    int x=cx+RANDOM.nextInt(25)-12,z=cz+RANDOM.nextInt(25)-12;
+                    if(!insideNaturalChamber(x,z,cx,cz,20,19)) continue;
+                    int height=1+RANDOM.nextInt(3);
+                    for(int k=1;k<=height;k++) {
+                        pos.set(x,FLOOR_Y+k,z);
+                        if(cave.getBlockState(pos).isAir())
+                            cave.setBlock(pos,Blocks.DRIPSTONE_BLOCK.defaultBlockState(),2);
+                    }
+                    pos.set(x,FLOOR_Y+height+1,z);
+                    if(cave.getBlockState(pos).isAir())
+                        cave.setBlock(pos,Blocks.POINTED_DRIPSTONE.defaultBlockState(),2);
+                }
+            }
+
+            // Amethyst caves: crystal-like ceiling deposits and calcite/amethyst wall patches.
+            if(variant==CaveVariant.AMETHYST) {
+                for(int j=0;j<16;j++) {
+                    int x=cx+RANDOM.nextInt(27)-13,z=cz+RANDOM.nextInt(27)-13;
+                    if(!insideNaturalChamber(x,z,cx,cz,20,19)) continue;
+                    int ceiling=naturalCeilingHeight(x,z,cx,cz);
+                    pos.set(x,ceiling,z);
+                    if(cave.getBlockState(pos).isAir())
+                        cave.setBlock(pos,Blocks.AMETHYST_BLOCK.defaultBlockState(),2);
+                    if(RANDOM.nextBoolean()) {
+                        pos.set(x+1,ceiling,z);
+                        if(cave.getBlockState(pos).isAir())
+                            cave.setBlock(pos,Blocks.CALCITE.defaultBlockState(),2);
+                    }
+                }
+                for(int j=0;j<24;j++) {
+                    double angle=RANDOM.nextDouble()*Math.PI*2.0;
+                    int x=cx+(int)Math.round(Math.cos(angle)*(15+RANDOM.nextInt(4)));
+                    int z=cz+(int)Math.round(Math.sin(angle)*(14+RANDOM.nextInt(4)));
+                    int y=ROOM_MIN_Y+3+RANDOM.nextInt(10);
+                    pos.set(x,y,z);
+                    if(cave.getBlockState(pos).isAir())
+                        cave.setBlock(pos,Blocks.CALCITE.defaultBlockState(),2);
+                    pos.set(x,y+1,z);
+                    if(cave.getBlockState(pos).isAir()&&RANDOM.nextBoolean())
+                        cave.setBlock(pos,Blocks.AMETHYST_BLOCK.defaultBlockState(),2);
+                }
+            }
+
+            // More distinctive ceilings and light sources in every chamber.
+            for(int j=0;j<5;j++) {
+                int x=cx+RANDOM.nextInt(19)-9,z=cz+RANDOM.nextInt(19)-9;
                 pos.set(x,naturalCeilingHeight(x,z,cx,cz),z);
-                cave.setBlock(pos,variant.light.defaultBlockState(),2);
+                if(cave.getBlockState(pos).isAir())
+                    cave.setBlock(pos,variant.light.defaultBlockState(),2);
             }
         }
-        for(int i=0;i<12;i++) {
+
+        // Small pools are kept away from the central spawn chamber.
+        for(int i=0;i<18;i++) {
             int x=RANDOM.nextInt(145)-72,z=RANDOM.nextInt(145)-72;
             if(!isWalkableArea(x,z)||(x*x+z*z<180)) continue;
-            pos.set(x,FLOOR_Y,z); cave.setBlock(pos,Blocks.CLAY.defaultBlockState(),2);
-            pos.set(x,FLOOR_Y+1,z); cave.setBlock(pos,Blocks.WATER.defaultBlockState(),2);
+            pos.set(x,FLOOR_Y+1,z);
+            if(cave.getBlockState(pos).isAir()) {
+                cave.setBlock(x,FLOOR_Y,z,Blocks.CLAY.defaultBlockState(),2);
+                cave.setBlock(pos,Blocks.WATER.defaultBlockState(),2);
+            }
         }
     }
 
@@ -882,6 +962,7 @@ public final class MineralCaveEvents {
         boolean ending;
         long endingEndsAt;
         int lastCountdownSecond = -1;
+        int lastTimerDisplaySecond = -1;
 
         EventState(PortalState portal, long endsAt, CaveVariant variant) {
             this.portal = portal;
