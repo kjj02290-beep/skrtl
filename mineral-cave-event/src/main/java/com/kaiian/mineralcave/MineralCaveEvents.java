@@ -610,7 +610,9 @@ public final class MineralCaveEvents {
             if(!isWalkableArea(x,z)||(x*x+z*z<180)) continue;
             pos.set(x,FLOOR_Y+1,z);
             if(cave.getBlockState(pos).isAir()) {
-                cave.setBlock(x,FLOOR_Y,z,Blocks.CLAY.defaultBlockState(),2);
+                pos.set(x,FLOOR_Y,z);
+                cave.setBlock(pos,Blocks.CLAY.defaultBlockState(),2);
+                pos.set(x,FLOOR_Y+1,z);
                 cave.setBlock(pos,Blocks.WATER.defaultBlockState(),2);
             }
         }
