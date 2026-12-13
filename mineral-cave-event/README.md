@@ -29,13 +29,13 @@ The output JAR is written to `mineral-cave-event/build/libs/mineral-cave-event-1
 - Portal expires after 60 seconds if nobody enters.
 - The first entrant starts the shared event and a 3-second countdown.
 - The portal remains open for 20 seconds after the first entrant, allowing other players to join the same event.
-- 20 regular Amethyst Crabs (50 HP) and 3 rare Amethyst Crabs (200 HP) spawn. Rare crabs have the Glowing effect. Regular and rare crabs retain their original model size.
+- 20 regular Amethyst Crabs (50 HP) and 3 event-labelled rare Amethyst Crabs (200 HP) spawn. All 23 are assigned Mine and Slash Common rarity when Mine and Slash is installed. The three event-labelled rare crabs have the Glowing effect. All retain their original model size.
 - The shared cave timer is 60 seconds after the countdown.
 - On the first entrant, one of five cave variants is selected uniformly at random (20% each) and remains fixed for the whole shared event: Moss (low), Amethyst (low), Dripstone (medium), Deep Dark (medium), or Magma Trace (hard). Later entrants join the same variant.
-- Each generated cave contains 4–8 random rare ore clusters and 2–5 treasure chests depending on difficulty. Chest contents scale with the cave difficulty; hard caves can contain Netherite Scrap.
+- Each generated cave is an 81×81 mixed layout with one large central chamber, four side chambers, and connecting passages. The visible inner walls, floor, and ceiling use the selected cave theme; an outer bedrock shell is hidden behind the visible walls and above/below the ceiling. Ore clusters scale with difficulty (4–8 low, 6–10 medium, 8–12 hard), with diamond and emerald weights increasing at higher difficulties. Treasure chests scale from 2–3 low to 4–5 hard; hard chests can contain Netherite Scrap.
 - At event completion, each online participant receives a risk bonus: low = 1 diamond + 2 emeralds, medium = 3 diamonds + 5 emeralds, hard = 5 diamonds + 8 emeralds.
-- The arena is enclosed by a bedrock outer shell (walls, floor, and ceiling). Only the generated rare vein blocks can be mined; all other block breaking and all block placement are disabled in the cave dimension.
-- At 5 seconds remaining, players receive a title warning and chime.
+- The 81×81 arena has a visible themed dungeon interior and a concealed bedrock outer shell (side walls, floor, and ceiling). Only the exact generated rare vein positions can be mined; all other block breaking and all block placement are disabled in the cave dimension.
+- At 5, 4, 3, 2, and 1 seconds remaining, players see a centered title countdown and chime. At zero, a centered “종료!” title is shown for one second before players are returned.
 - Players are returned to their individual entry locations when the event ends. Return coordinates are also written to player persistent data to support death/relogin recovery. At event end, all mobs and dropped item entities in the cave arena are removed.
 - Event mobs' normal item drops are replaced by one random mineral reward. Rare mobs drop four times the regular amount (emerald: 8–16).
 
