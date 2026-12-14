@@ -514,27 +514,56 @@ public final class MineralCaveEvents {
         for(int i=0;i<CHAMBER_CENTERS.length;i++) {
             int cx=CHAMBER_CENTERS[i][0],cz=CHAMBER_CENTERS[i][1];
 
-            // General cave dressing: broken floor patches, scattered accents and varied lighting.
-            for(int j=0;j<30;j++) {
-                int x=cx+RANDOM.nextInt(33)-16,z=cz+RANDOM.nextInt(33)-16;
+            // Richer themed floor dressing, distributed in irregular patches.
+            for(int j=0;j<68;j++) {
+                int x=cx+RANDOM.nextInt(35)-17,z=cz+RANDOM.nextInt(35)-17;
                 if(!insideNaturalChamber(x,z,cx,cz,20,19)) continue;
                 if(i==4&&x*x+z*z<100) continue;
-                int feature=RANDOM.nextInt(6);
-                if(feature==0) {
+                int feature=RANDOM.nextInt(8);
+                if(feature<=2) {
+                    pos.set(x,FLOOR_Y,z);
+                    if(variant==CaveVariant.MOSS) cave.setBlock(pos,Blocks.MOSS_BLOCK.defaultBlockState(),2);
+                    else if(variant==CaveVariant.AMETHYST) cave.setBlock(pos,Blocks.CALCITE.defaultBlockState(),2);
+                    else if(variant==CaveVariant.DRIPSTONE) cave.setBlock(pos,Blocks.GRAVEL.defaultBlockState(),2);
+                    else if(variant==CaveVariant.SCULK) cave.setBlock(pos,Blocks.SCULK.defaultBlockState(),2);
+                    else cave.setBlock(pos,Blocks.BASALT.defaultBlockState(),2);
+                } else if(feature==3) {
                     pos.set(x,FLOOR_Y+1,z);
                     cave.setBlock(pos,variant.accent.defaultBlockState(),2);
-                } else if(feature==1&&variant==CaveVariant.MOSS) {
+                } else if(feature==4&&variant==CaveVariant.MOSS) {
                     pos.set(x,FLOOR_Y+1,z);
                     cave.setBlock(pos,Blocks.MOSS_CARPET.defaultBlockState(),2);
-                } else if(feature==2&&variant==CaveVariant.DRIPSTONE) {
+                } else if(feature==5&&variant==CaveVariant.DRIPSTONE) {
                     pos.set(x,FLOOR_Y,z);
-                    cave.setBlock(pos,Blocks.GRAVEL.defaultBlockState(),2);
-                } else if(feature==3&&variant==CaveVariant.AMETHYST) {
-                    pos.set(x,FLOOR_Y+1,z);
-                    cave.setBlock(pos,Blocks.CALCITE.defaultBlockState(),2);
-                } else if(feature==4&&variant==CaveVariant.SCULK) {
+                    cave.setBlock(pos,Blocks.COBBLED_DEEPSLATE.defaultBlockState(),2);
+                } else if(feature==6&&variant==CaveVariant.SCULK) {
                     pos.set(x,FLOOR_Y+1,z);
                     cave.setBlock(pos,Blocks.SCULK_VEIN.defaultBlockState(),2);
+                } else if(feature==7&&variant==CaveVariant.MAGMA) {
+                    pos.set(x,FLOOR_Y+1,z);
+                    cave.setBlock(pos,Blocks.MAGMA_BLOCK.defaultBlockState(),2);
+                }
+            }
+
+            // Add irregular mineral/biome patches to the chamber walls without narrowing paths.
+            for(int j=0;j<34;j++) {
+                double angle=RANDOM.nextDouble()*Math.PI*2.0;
+                int radiusX=17+RANDOM.nextInt(3),radiusZ=16+RANDOM.nextInt(3);
+                int wx=cx+(int)Math.round(Math.cos(angle)*radiusX);
+                int wz=cz+(int)Math.round(Math.sin(angle)*radiusZ);
+                int wy=ROOM_MIN_Y+2+RANDOM.nextInt(11);
+                int patch=1+RANDOM.nextInt(4);
+                for(int k=0;k<patch;k++) {
+                    int px=wx+(RANDOM.nextInt(3)-1),py=wy+k,pz=wz+(RANDOM.nextInt(3)-1);
+                    pos.set(px,py,pz);
+                    if(!cave.getBlockState(pos).isAir()) continue;
+                    net.minecraft.world.level.block.Block wallAccent =
+                            variant==CaveVariant.MOSS ? (RANDOM.nextBoolean()?Blocks.MOSS_BLOCK:Blocks.ROOTED_DIRT) :
+                            variant==CaveVariant.AMETHYST ? (RANDOM.nextBoolean()?Blocks.CALCITE:Blocks.AMETHYST_BLOCK) :
+                            variant==CaveVariant.DRIPSTONE ? Blocks.DRIPSTONE_BLOCK :
+                            variant==CaveVariant.SCULK ? (RANDOM.nextBoolean()?Blocks.SCULK:Blocks.SCULK_VEIN) :
+                            (RANDOM.nextBoolean()?Blocks.BASALT:Blocks.BLACKSTONE);
+                    cave.setBlock(pos,wallAccent.defaultBlockState(),2);
                 }
             }
 
@@ -604,16 +633,24 @@ public final class MineralCaveEvents {
             }
         }
 
-        // Small pools are kept away from the central spawn chamber.
-        for(int i=0;i<18;i++) {
-            int x=RANDOM.nextInt(145)-72,z=RANDOM.nextInt(145)-72;
-            if(!isWalkableArea(x,z)||(x*x+z*z<180)) continue;
-            pos.set(x,FLOOR_Y+1,z);
-            if(cave.getBlockState(pos).isAir()) {
-                pos.set(x,FLOOR_Y,z);
+        // Decorative pools: source water is completely enclosed by solid rims,
+        // so it remains still instead of flowing into the walkways.
+        for(int i=0;i<7;i++) {
+            int x=RANDOM.nextInt(135)-67,z=RANDOM.nextInt(135)-67;
+            if(!isWalkableArea(x,z)||(x*x+z*z<220)) continue;
+            int width=2+RANDOM.nextInt(2),depth=2+RANDOM.nextInt(2);
+            boolean clear=true;
+            for(int dx=-1;dx<=width;dx++) for(int dz=-1;dz<=depth;dz++) {
+                pos.set(x+dx,FLOOR_Y+1,z+dz);
+                if(!cave.getBlockState(pos).isAir()) clear=false;
+            }
+            if(!clear) continue;
+            for(int dx=-1;dx<=width;dx++) for(int dz=-1;dz<=depth;dz++) {
+                boolean rim=dx==-1||dx==width||dz==-1||dz==depth;
+                pos.set(x+dx,FLOOR_Y,z+dz);
                 cave.setBlock(pos,Blocks.CLAY.defaultBlockState(),2);
-                pos.set(x,FLOOR_Y+1,z);
-                cave.setBlock(pos,Blocks.WATER.defaultBlockState(),2);
+                pos.set(x+dx,FLOOR_Y+1,z+dz);
+                cave.setBlock(pos,rim?variant.wall.defaultBlockState():Blocks.WATER.defaultBlockState(),2);
             }
         }
     }
